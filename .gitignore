@@ -10,3 +10,4 @@ secrets/
 sessions/
 *.log
 config.local.*
+dist/

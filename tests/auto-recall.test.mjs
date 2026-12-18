@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {autoRecall} from '../core/auto-recall.mjs';
+const mapping={repository:'example/project-a',project:'project-a',source:'project-a'};
+let reads=0;
+const client={whoami:async()=>({readSources:['project-a']}),getPage:async({source_id,slug})=>{reads++;return {source_id,slug,content:'Example checkpoint'};}};
+const base={repository:mapping.repository,mappings:[mapping],client};
+assert.equal((await autoRecall(base)).status,'PASS');
+assert.equal((await autoRecall({...base,repository:'unknown'})).reason,'PROJECT_UNRESOLVED');
+assert.equal((await autoRecall({...base,mappings:[mapping,mapping]})).reason,'PROJECT_UNRESOLVED');
+assert.equal((await autoRecall({...base,mappings:[{...mapping,source:'project-b'}]})).reason,'PROJECT_UNRESOLVED');
+assert.equal((await autoRecall({...base,client:{...client,whoami:async()=>({readSources:[]})}})).reason,'SOURCE_DENIED');
+assert.equal(reads,1);
+assert.equal((await autoRecall({...base,client:{...client,getPage:async()=>({source_id:'project-b'})}})).reason,'INVALID_CHECKPOINT');
+assert.equal((await autoRecall({...base,client:{...client,whoami:async()=>{throw Error('offline')}}})).reason,'MCP_ERROR');
+assert.equal((await autoRecall({...base,timeoutMs:5,client:{...client,whoami:()=>new Promise(()=>{})}})).reason,'TIMEOUT');
+console.log('8/8 recall scenarios PASS');

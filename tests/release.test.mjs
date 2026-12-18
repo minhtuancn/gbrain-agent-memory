@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,rm,readFile,lstat,realpath,symlink,chmod} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {join,basename} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {buildRelease,installRelease,rollbackRelease,releaseStatus,sha256File} from '../core/release.mjs';
+const repo=fileURLToPath(new URL('..',import.meta.url));
+const work=await realpath(await mkdtemp(join(tmpdir(),'gam-release-')));
+const tgz=(dir,top,file)=>execFileSync('tar',['-czf',file,'-C',dir,top]);
+async function fixture(version,{top='gbrain-agent-memory-'+version,fileVersion=version,extra}={}){
+ const d=await mkdtemp(join(work,'src-'));await mkdir(join(d,top));
+ await writeFile(join(d,top,'VERSION'),fileVersion+'\n');
+ if(extra)await extra(join(d,top));
+ const file=join(d,'gbrain-agent-memory-'+version+'.tgz');tgz(d,top,file);
+ return {file,sha256:await sha256File(file)};
+}
+try{
+ const out=join(work,'dist');await mkdir(out);
+ const a=await buildRelease({root:repo,outDir:out}),b=await buildRelease({root:repo,outDir:await mkdtemp(join(work,'dist2-'))});
+ assert.equal(a.sha256,b.sha256,'reproducible artifact');
+ assert.equal((await readFile(join(out,'SHA256SUMS'),'utf8')).trim(),`${a.sha256}  ${basename(a.file)}`);
+ const listed=execFileSync('tar',['-tzf',a.file]).toString();
+ assert.match(listed,/core\/release\.mjs/);assert.doesNotMatch(listed,/node_modules|tests\/|\.git\//);
+ const home=join(work,'home');await mkdir(home);
+ await assert.rejects(()=>installRelease({home,file:a.file,sha256:'0'.repeat(64)}),/Checksum mismatch/);
+ await assert.rejects(()=>installRelease({home,file:a.file}),/SHA-256 required/);
+ const r1=await installRelease({home,file:a.file,sha256:a.sha256});
+ assert.equal(r1.current,a.version);
+ const v2=await fixture('9.9.9');
+ assert.equal((await installRelease({home,file:v2.file,sha256:v2.sha256})).current,'9.9.9');
+ const st=await releaseStatus({home});assert.deepEqual([st.current,st.previous,st.consistent],['9.9.9',[a.version],true]);
+ await assert.rejects(()=>installRelease({home,file:v2.file,sha256:v2.sha256}),/already installed/);
+ const rb=await rollbackRelease({home});assert.deepEqual([rb.current,rb.from],[a.version,'9.9.9']);
+ assert.equal((await releaseStatus({home})).consistent,true);
+ await assert.rejects(()=>rollbackRelease({home}),/No previous/);
+ const base=join(home,'.gbrain-agent-memory','releases');
+ assert.equal((await lstat(base)).mode&0o777,0o700);
+ assert.equal((await lstat(join(base,'state.json'))).mode&0o777,0o600);
+ const mism=await fixture('9.9.8',{fileVersion:'9.9.7'});
+ await assert.rejects(()=>installRelease({home,file:mism.file,sha256:mism.sha256}),/VERSION mismatch/);
+ const wrongTop=await fixture('9.9.6',{top:'other'});
+ await assert.rejects(()=>installRelease({home,file:wrongTop.file,sha256:wrongTop.sha256}),/Unsafe archive path/);
+ const link=await fixture('9.9.5',{extra:d=>symlink('/etc/passwd',join(d,'x'))});
+ await assert.rejects(()=>installRelease({home,file:link.file,sha256:link.sha256}),/Unsupported archive entry/);
+ const trav=await mkdtemp(join(work,'trav-'));await mkdir(join(trav,'gbrain-agent-memory-9.9.4'));
+ await writeFile(join(trav,'evil'),'x');await writeFile(join(trav,'gbrain-agent-memory-9.9.4','VERSION'),'9.9.4');
+ const tf=join(trav,'gbrain-agent-memory-9.9.4.tgz');
+ execFileSync('tar',['-czf',tf,'-C',trav,'gbrain-agent-memory-9.9.4','--transform=s,^evil$,gbrain-agent-memory-9.9.4/../evil,','evil']);
+ const tsha=await sha256File(tf);await assert.rejects(()=>installRelease({home,file:tf,sha256:tsha}),/Unsafe archive path/);
+ const bad=join(work,'badname.tgz');await writeFile(bad,'x');
+ const bsha=await sha256File(bad);await assert.rejects(()=>installRelease({home,file:bad,sha256:bsha}),/artifact name/);
+ const unsafeHome=join(work,'home2');await mkdir(join(unsafeHome,'.gbrain-agent-memory','releases'),{recursive:true});
+ await chmod(join(unsafeHome,'.gbrain-agent-memory','releases'),0o755);
+ await assert.rejects(()=>installRelease({home:unsafeHome,file:v2.file,sha256:v2.sha256}),/Unsafe release directory/);
+}finally{await rm(work,{recursive:true,force:true});}
+console.log('Release: reproducible build, checksum, safe extraction, install and rollback PASS');

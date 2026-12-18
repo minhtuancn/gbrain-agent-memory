@@ -1,0 +1,1 @@
+{"name":"gbrain-agent-memory","version":"0.2.0-dev","private":true,"type":"module","engines":{"node":">=22"},"scripts":{"test":"node --test tests/*.test.mjs"},"dependencies":{"@modelcontextprotocol/sdk":"1.32.3"}}
