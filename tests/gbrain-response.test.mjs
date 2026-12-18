@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {normalizeGrant,normalizePage} from '../core/gbrain-response.mjs';
+const grant={read_sources:['project-a'],scopes:['read'],available_operations:['get_page']};
+assert.deepEqual(normalizeGrant(grant),{readSources:['project-a']});
+assert.deepEqual(normalizeGrant({...grant,scopes:[]}),{readSources:[]});
+assert.deepEqual(normalizeGrant({...grant,available_operations:[]}),{readSources:[]});
+assert.deepEqual(normalizeGrant(null),{readSources:[]});
+const page={source_id:'project-a',slug:'current-checkpoint',compiled_truth:'Example'};
+assert.deepEqual(normalizePage(page),{source_id:'project-a',slug:'current-checkpoint',content:'Example'});
+assert.equal(normalizePage({...page,deleted_at:'2026-01-01'}),null);
+assert.equal(normalizePage({}),null);
+console.log('7/7 response scenarios PASS');

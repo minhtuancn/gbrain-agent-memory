@@ -14,3 +14,4 @@ jobs:
           node-version: '22'
       - run: node tests/memory-policy.test.mjs
       - run: node tests/auto-recall.test.mjs
+      - run: node tests/gbrain-response.test.mjs
