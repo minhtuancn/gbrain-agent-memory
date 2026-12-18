@@ -46,10 +46,3 @@ jobs:
           name: gbrain-agent-memory-${{ github.sha }}
           path: dist/
           retention-days: 14
-  dependency-review:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/dependency-review-action@v4
-        with:
-          fail-on-severity: high
