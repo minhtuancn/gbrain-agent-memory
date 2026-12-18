@@ -17,7 +17,8 @@ export async function checkpointSession({repository,mappings,expectedRevision,dr
  const args=plan.operation.arguments,requestId=args.request_id;
  // Preserve surrounding notes exactly, including when another agent edits concurrently.
  const [edit]=args.edits;
- const desired=page.content.replace(edit.old_text,edit.new_text);
+ // Callback keeps $-patterns in new_text literal, as the server applies them.
+ const desired=page.content.replace(edit.old_text,()=>edit.new_text);
  let result;
  try{result=await client.editPage(args);}
  catch{return {status:'NOT VERIFIED',reason:'WRITE_OUTCOME_UNKNOWN',requestId};}

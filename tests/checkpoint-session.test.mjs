@@ -18,7 +18,9 @@ function fixture(mode='ok'){
    if(mode==='pending')return {status:'write_pending'};
    if(mode==='write-unknown')throw Error('fixture');
    if(mode==='readback-mismatch'){page={...page,revision:'r2',content:'Unrelated change'};return {status:'updated'};}
-   page={...page,revision:'r2',content:page.content.replace(args.edits[0].old_text,args.edits[0].new_text)};
+   // Apply the edit literally, as a correct server does.
+   const {old_text,new_text}=args.edits[0],at=page.content.indexOf(old_text);
+   page={...page,revision:'r2',content:page.content.slice(0,at)+new_text+page.content.slice(at+old_text.length)};
    return {status:'updated'};
   }
  };
@@ -33,6 +35,12 @@ const input={repository,mappings,expectedRevision:'r1',draft:next};
  assert.ok(f.get().content.startsWith('Before\n'));assert.ok(f.get().content.endsWith('\nAfter'));
  assert.equal((await checkpointSession({...input,expectedRevision:'r2',client:f.client,execute:true})).status,'UNCHANGED');
  assert.equal(f.counts().writes,1);
+}
+{
+ // Replacement patterns in checkpoint text must survive as literal text.
+ const f=fixture(),literal={...next,nextAction:"Check shell $$ and $& and $' and $` expansion"};
+ const result=await checkpointSession({...input,draft:literal,client:f.client,execute:true});
+ assert.equal(result.status,'PASS');assert.ok(f.get().content.includes("$$ and $& and $' and $`"));
 }
 for(const [mode,status,reason] of [
  ['race','BLOCKED','REVISION_CONFLICT'],

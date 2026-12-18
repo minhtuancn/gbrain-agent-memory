@@ -10,3 +10,4 @@
 - Add release gates: public-content scan, production dependency audit and reproducible versioned artifacts with SHA256SUMS.
 - Add checksum-verified host-local install, atomic version switch, status and rollback (no hooks or global configuration).
 - Allow `checkoutParents` in the private mapping so per-agent worktrees resolve without listing each one; exact Git root and origin are still verified.
+- Keep `$` replacement patterns literal when computing the expected checkpoint content, so readback of text such as `$$` verifies.
