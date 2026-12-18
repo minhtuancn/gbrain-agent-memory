@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createReadOAuth} from '../core/read-oauth.mjs';
 const origin='https://example.org',url=origin+'/mcp',resourceMetadataUrl=origin+'/.well-known/oauth-protected-resource/mcp',redirectUrl='http://127.0.0.1:18777/callback';
 const response=(data,status=200)=>Response.json(data,{status});
-function fixture(scope='read',crossOrigin=false){
+function fixture(scope='read',crossOrigin=false,onAuthorized){
  const calls=[];
  const fetchFn=async(input,init)=>{
   const u=new URL(input);calls.push(u.pathname);
@@ -16,14 +16,15 @@ function fixture(scope='read',crossOrigin=false){
   }
   if(u.pathname==='/token'){
    const body=new URLSearchParams(init.body);assert.equal(body.get('code'),'fixture-code');assert.ok(body.get('code_verifier'));
-   return response({access_token:'fixture-access',token_type:'Bearer',scope});
+   return response({access_token:'fixture-access',token_type:'Bearer',scope,refresh_token:'fixture-refresh'});
   }
   throw new Error('Unexpected endpoint');
  };
- return {session:createReadOAuth({url,resourceMetadataUrl,redirectUrl,fetchFn}),calls};
+ return {session:createReadOAuth({url,resourceMetadataUrl,redirectUrl,fetchFn,onAuthorized}),calls};
 }
 {
- const {session,calls}=fixture();
+ let saved;
+ const {session,calls}=fixture("read",false,value=>{saved=value;});
  const authorization=new URL(await session.begin());
  assert.equal(authorization.searchParams.get('scope'),'read');
  assert.equal(authorization.searchParams.get('code_challenge_method'),'S256');
@@ -31,6 +32,7 @@ function fixture(scope='read',crossOrigin=false){
  assert.ok(!calls.includes('/token'));
  const callback=new URL(redirectUrl);callback.searchParams.set('code','fixture-code');callback.searchParams.set('state',authorization.searchParams.get('state'));
  assert.equal(await session.complete(callback.href),'fixture-access');
+ assert.equal(saved.registration.client_id,'fixture-client');assert.equal(saved.token.refresh_token,'fixture-refresh');
  await assert.rejects(()=>session.complete(callback.href),/not pending/);
 }
 {

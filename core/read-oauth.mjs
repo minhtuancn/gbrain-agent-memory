@@ -2,7 +2,7 @@ import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {auth} from '@modelcontextprotocol/sdk/client/auth.js';
 
 // One ephemeral OAuth session. No credential files, shared tokens, or implicit scope escalation.
-export function createReadOAuth({url,resourceMetadataUrl,redirectUrl,fetchFn=fetch}) {
+export function createReadOAuth({url,resourceMetadataUrl,redirectUrl,fetchFn=fetch,onAuthorized}) {
  const endpoint=new URL(url), metadata=new URL(resourceMetadataUrl), redirect=new URL(redirectUrl);
  const safe=u=>u.protocol==='https:' && u.origin===endpoint.origin && !u.username && !u.password && !u.hash;
  if(!safe(endpoint)||endpoint.search||!safe(metadata)||metadata.search) throw new Error('Invalid OAuth endpoint');
@@ -12,7 +12,7 @@ export function createReadOAuth({url,resourceMetadataUrl,redirectUrl,fetchFn=fet
  const scopedFetch=async(input,init)=>{
   const u=new URL(typeof input==='string'||input instanceof URL?input:input.url);
   if(!safe(u)) throw new Error('Cross-origin OAuth request denied');
-  return fetchFn(input,{...init,redirect:'error'});
+  return fetchFn(input,{...init,signal:AbortSignal.timeout(10000),redirect:'error'});
  };
  const provider={
   redirectUrl:redirect,
@@ -50,6 +50,7 @@ export function createReadOAuth({url,resourceMetadataUrl,redirectUrl,fetchFn=fet
    phase='exchanging';
    try{
     if(await auth(provider,{...options,authorizationCode:codes[0]})!=='AUTHORIZED'||!token)throw new Error('Authorization failed');
+    if(onAuthorized)await onAuthorized({registration,token});
     phase='complete';return token.access_token;
    }catch{phase='failed';throw new Error('Read OAuth exchange failed');}
    finally{token=undefined;verifier=undefined;registration=undefined;authorizationUrl=undefined;}

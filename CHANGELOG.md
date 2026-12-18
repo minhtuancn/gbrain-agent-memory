@@ -4,3 +4,4 @@
 - Establish public project documentation and security boundaries.
 - Policy core and lifecycle integration are under development.
 - Add an opt-in read-only OAuth PKCE acceptance probe; never reuse agent credentials.
+- Add a host-local credential store and explicit read-only OAuth refresh/session utility.
