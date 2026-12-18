@@ -4,8 +4,7 @@ import {createReadOAuth} from '../core/read-oauth.mjs';
 import {withCredentialStore} from '../core/oauth-credential-store.mjs';
 import {credentialRecord,currentReadCredential} from '../core/oauth-refresh.mjs';
 import {connectHttp} from '../core/http-client.mjs';
-import {createMcpTransport} from '../core/mcp-transport.mjs';
-import {normalizeGrant} from '../core/gbrain-response.mjs';
+import {checkReadSessionGrant,GrantCheckError} from '../core/read-session-grant.mjs';
 
 const [mode,url,resourceMetadataUrl,portText='18777']=process.argv.slice(2);
 const port=Number(portText);
@@ -13,14 +12,10 @@ if(!['authorize','reauthorize','check','refresh'].includes(mode)||!url||!resourc
  console.error('Usage: node scripts/read-oauth-session.mjs authorize|reauthorize|check|refresh HTTPS_MCP_URL HTTPS_METADATA_URL [PORT]');process.exit(2);
 }
 async function checkGrant(accessToken){
- const client=await connectHttp({url,accessToken});
- try{
-  const raw=await createMcpTransport(client)('whoami',{},{signal:AbortSignal.timeout(5000)});
-  if(!Array.isArray(raw.scopes)||raw.scopes.length!==1||raw.scopes[0]!=='read')throw new Error('Unexpected server grant');
-  const grant=normalizeGrant(raw);
-  if(!grant.readSources.length)throw new Error('No authorized sources');
-  return grant.readSources.length;
- }finally{await client.close().catch(()=>{});}
+ let client;
+ try{client=await connectHttp({url,accessToken});}catch{throw new GrantCheckError('MCP_CONNECT_FAILED');}
+ try{return (await checkReadSessionGrant(client)).count;}
+ finally{await client.close().catch(()=>{});}
 }
 async function authorize(){
  const redirectUrl='http://127.0.0.1:'+port+'/callback';
@@ -65,6 +60,7 @@ try{
    console.log('READ_OAUTH_SESSION_PASS; authorized sources:',count,'refreshed:',record!==old);
   }
  });
-}catch{
- console.error('READ_OAUTH_SESSION_BLOCKED; no credential or memory printed');process.exitCode=1;
+}catch(error){
+ const reason=error instanceof GrantCheckError?error.code:'SESSION_ERROR';
+ console.error('READ_OAUTH_SESSION_BLOCKED; reason='+reason+'; no credential or memory printed');process.exitCode=1;
 }
