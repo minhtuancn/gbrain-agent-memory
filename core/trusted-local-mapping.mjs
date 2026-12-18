@@ -44,15 +44,18 @@ export async function detectTrustedRepository(cwd,mappings){
     candidates.push({root:canonical+sep+child,repository:m.repository});
    }
   }
-  if(candidates.length!==1)return null;
-  const {root,repository}=candidates[0];
+  // Exactly one candidate root; the exact origin then selects exactly one entry (a parent may hold several repos).
+  const roots=new Set(candidates.map(c=>c.root));
+  if(roots.size!==1)return null;
+  const [root]=roots;
   // Prevent caller environment from redirecting Git operations to another repo.
   const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('GIT_')));
   const git=args=>run('git',['-c','safe.directory='+root,...args],{cwd:current,env,timeout:2000,maxBuffer:8192});
   const top=await git(['rev-parse','--show-toplevel']);
   if(await realpath(top.stdout.trim())!==root)return null;
   const remotes=(await git(['config','--local','--get-all','remote.origin.url'])).stdout.trim().split('\n');
-  if(remotes.length!==1||repositoryId(remotes[0])!==repository)return null;
-  return repository;
+  const id=remotes.length===1?repositoryId(remotes[0]):null;
+  const matches=candidates.filter(c=>c.repository===id);
+  return id&&matches.length===1?id:null;
  }catch{return null;}
 }

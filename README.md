@@ -51,7 +51,7 @@ Create an operator-owned, private manifest (0600) outside the repository, e.g. `
 {"version":1,"mappings":[{"repository":"example.org/team/project","project":"project-a","source":"project-a","checkoutRoots":["/home/operator/projects/project-a"]}]}
 ```
 
-For per-agent worktrees that come and go, a mapping may instead (or also) declare `checkoutParents` (up to 10 absolute directories): only a direct child directory of a declared parent is considered, and it must itself be the Git root with the exact configured origin. The parent itself, loose folders, nested repositories, symlinked parents and a path matched by two entries are rejected.
+For per-agent worktrees that come and go, a mapping may instead (or also) declare `checkoutParents` (up to 10 absolute directories): only a direct child directory of a declared parent is considered, and it must itself be the Git root; its exact origin selects exactly one mapping, so one parent can hold worktrees of several mapped repositories. The parent itself, loose folders, nested repositories, symlinked parents, two candidate roots and an origin matched by two entries are rejected.
 
 Run `node scripts/native-recall-plan.mjs /path/to/checkout /path/to/private-map.json`. It validates the actual Git root and exact configured origin against the explicitly declared checkout, fails closed on overlaps, nested repositories, ambiguous remotes and unsafe file permissions, and sets an exact per-command Git trust exception only. It makes no global Git configuration changes and returns a plan rather than executing MCP requests. A mapping is not a grant: before any recall, the native harness must check the current identity and exact source permission. Never map an unrelated repository to a conveniently readable source.
 

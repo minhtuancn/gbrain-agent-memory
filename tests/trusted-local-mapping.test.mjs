@@ -32,6 +32,11 @@ try{
  assert.equal(await detectTrustedRepository(loose,[pm]),null);
  assert.equal(await detectTrustedRepository(wtsub,[{...pm,repository:'example.org/team/wrong'}]),null);
  assert.equal(await detectTrustedRepository(wtsub,[pm,{...m,checkoutRoots:[wt]}]),null);
+ const wt2=join(parent,'task-2');await mkdir(wt2);git(wt2,'init','-q');git(wt2,'remote','add','origin','https://example.org/team/other.git');
+ const om={...pm,repository:'example.org/team/other',project:'other',source:'other'};
+ assert.equal(await detectTrustedRepository(wt2,[pm,om]),'example.org/team/other');
+ assert.equal(await detectTrustedRepository(wtsub,[pm,om]),m.repository);
+ assert.equal(await detectTrustedRepository(wt2,[pm]),null);
  git(wtsub,'init','-q');git(wtsub,'remote','add','origin','https://example.org/team/project.git');
  assert.equal(await detectTrustedRepository(wtsub,[pm]),null);
  const plink=join(work,'agents-link');await symlink(parent,plink);
