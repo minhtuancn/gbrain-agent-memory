@@ -1,7 +1,6 @@
 // Interactive, one-shot live acceptance for revision-aware checkpoints (issue #2).
 // Writes only to one dedicated test source. No token, page content or memory is printed or stored.
 import {createServer} from 'node:http';
-import {execFileSync} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -10,6 +9,7 @@ import {connectHttp} from '../core/http-client.mjs';
 import {createMcpTransport} from '../core/mcp-transport.mjs';
 import {createCheckpointClient} from '../core/gbrain-client.mjs';
 import {checkpointSession,checkpointInitSession} from '../core/checkpoint-session.mjs';
+import {resolveAcceptanceCommit} from '../core/acceptance-commit.mjs';
 
 const [url,resourceMetadataUrl,source,portText='18778']=process.argv.slice(2);
 const port=Number(portText);
@@ -22,7 +22,8 @@ const report=(step,r)=>console.log('CHECKPOINT_ACCEPTANCE',step,r.status+(r.reas
 // A synthetic repository identity that can never match a real checkout mapping.
 const repository='acceptance.invalid/gbrain-agent-memory';
 const mappings=[{repository,project:source,source}];
-const commit=execFileSync('git',['rev-parse','HEAD'],{cwd:dirname(fileURLToPath(import.meta.url)),encoding:'utf8'}).trim();
+const commit=resolveAcceptanceCommit({cwd:dirname(fileURLToPath(import.meta.url))});
+if(!commit){console.error('Set GAM_ACCEPTANCE_COMMIT to the 40- or 64-character commit of this release, or run from a Git checkout.');process.exit(2);}
 const draft=nextAction=>({repository,project:source,source,branch:'acceptance',commit,date:new Date().toISOString().slice(0,10),status:'PASS',evidence:[{kind:'manual',ref:'checkpoint-acceptance',status:'PASS'}],nextAction,rollback:'Delete the test source'});
 
 const redirectUrl='http://127.0.0.1:'+port+'/callback';
