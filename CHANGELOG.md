@@ -5,3 +5,4 @@
 - Policy core and lifecycle integration are under development.
 - Add an opt-in read-only OAuth PKCE acceptance probe; never reuse agent credentials.
 - Add a host-local credential store and explicit read-only OAuth refresh/session utility.
+- Add a private manifest resolver and exact per-command Git checkout trust for native recall planning.

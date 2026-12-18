@@ -42,3 +42,13 @@ node scripts/read-oauth-session.mjs refresh HTTPS_MCP_URL HTTPS_METADATA_URL
 ## Native-first integration
 
 Prefer an already authenticated harness-native GBrain connection when available. The portable advisory skill in `skills/gbrain-memory/SKILL.md` describes a safe workflow without copying tokens or assuming uniform tool names. The native recall planner in `core/native-recall-plan.mjs` resolves an exact repository mapping and returns the intended read operations; the harness still must verify its live grant and returned source. The planner does not perform network calls or install hooks. The independent OAuth probe remains a separate opt-in diagnostic.
+
+### Trusted local checkout mapping
+
+Create an operator-owned, private manifest (0600) outside the repository, e.g. `~/.gbrain-agent-memory/project-map.json`. The following values are synthetic examples only:
+
+```json
+{"version":1,"mappings":[{"repository":"example.org/team/project","project":"project-a","source":"project-a","checkoutRoots":["/home/operator/projects/project-a"]}]}
+```
+
+Run `node scripts/native-recall-plan.mjs /path/to/checkout /path/to/private-map.json`. It validates the actual Git root and exact configured origin against the explicitly declared checkout, fails closed on overlaps, nested repositories, ambiguous remotes and unsafe file permissions, and sets an exact per-command Git trust exception only. It makes no global Git configuration changes and returns a plan rather than executing MCP requests. A mapping is not a grant: before any recall, the native harness must check the current identity and exact source permission. Never map an unrelated repository to a conveniently readable source.
