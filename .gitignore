@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+node_modules/
+coverage/
+.local/
+secrets/
+sessions/
+*.log
+config.local.*
