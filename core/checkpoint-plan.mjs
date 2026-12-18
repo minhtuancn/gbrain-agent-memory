@@ -57,6 +57,8 @@ export function planCheckpoint({repository,mappings,grant,page,expectedRevision,
  const target=resolveProject(repository,mappings);
  if(!target)return blocked('PROJECT_UNRESOLVED');
  if(!checkpointGrantAllowed(target,grant))return blocked('SOURCE_DENIED');
+ if(page?.missing===true)return blocked('PAGE_MISSING');
+ if(page?.quoted===true)return blocked('PAGE_QUOTED');
  if(!page||page.deleted_at||page.source_id!==target.source||page.slug!==SLUG)return blocked('PAGE_MISMATCH');
  if(typeof expectedRevision!=='string'||!expectedRevision||expectedRevision!==page.revision)return blocked('REVISION_CONFLICT');
  let record,prior;

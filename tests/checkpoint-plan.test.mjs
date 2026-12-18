@@ -28,6 +28,8 @@ for(const [changes,reason] of [
  [{grant:{...grant,available_operations:['get_page']}},'SOURCE_DENIED'],
  [{page:{...page,source_id:'other'}},'PAGE_MISMATCH'],
  [{page:{...page,deleted_at:'2026-01-02'}},'PAGE_MISMATCH'],
+ [{page:{source_id:page.source_id,slug:page.slug,quoted:true}},'PAGE_QUOTED'],
+ [{page:{missing:true}},'PAGE_MISSING'],
  [{page:{...page,content:'Old unmanaged notes'}},'MANAGED_BLOCK_MISSING'],
  [{page:{...page,content:old+'\n'+old}},'MANAGED_BLOCK_INVALID'],
  [{page:{...page,content:old.replace('suite-1','tampered')}},'MANAGED_BLOCK_INVALID'],

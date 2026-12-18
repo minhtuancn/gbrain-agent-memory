@@ -1,10 +1,11 @@
 // Adapt an already connected MCP SDK client. Authentication and connection ownership stay with the caller.
-export function createMcpTransport(client,{prefix=''}={}) {
+// Writes (edit_page only) stay denied unless the caller opts in with allowWrite.
+export function createMcpTransport(client,{prefix='',allowWrite=false}={}) {
  if(typeof client?.callTool!=='function') throw new TypeError('MCP client required');
  return async(name,args,{signal}={})=>{
-  if(!['whoami','get_page'].includes(name)) throw new Error('Operation denied');
+  if(!(['whoami','get_page'].includes(name)||(allowWrite===true&&name==='edit_page'))) throw new Error('Operation denied');
   const result=await client.callTool({name:prefix+name,arguments:args},undefined,{signal});
-  if(!result || result.isError) throw new Error('MCP tool failed');
+  if(!result || result.isError) throw toolError(result);
   if(result.structuredContent && typeof result.structuredContent==='object') return result.structuredContent;
   const blocks=result.content;
   if(!Array.isArray(blocks)||blocks.length!==1||blocks[0].type!=='text'||typeof blocks[0].text!=='string'||blocks[0].text.length>262144) throw new Error('Invalid MCP response');
@@ -12,4 +13,14 @@ export function createMcpTransport(client,{prefix=''}={}) {
   if(!data||typeof data!=='object'||Array.isArray(data)) throw new Error('Invalid MCP payload');
   return data;
  };
+}
+// Surface only a short machine error code (e.g. page_not_found), never the message body.
+function toolError(result){
+ const e=new Error('MCP tool failed');
+ try{
+  const text=result?.content?.[0]?.text;
+  const code=typeof text==='string'&&text.length<=65536?JSON.parse(text)?.code:undefined;
+  if(typeof code==='string'&&/^[a-z_]{1,64}$/.test(code))e.code=code;
+ }catch{}
+ return e;
 }
