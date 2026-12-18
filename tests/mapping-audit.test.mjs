@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {auditMappings} from '../core/mapping-audit.mjs';
+const m={repository:'example.org/team/a',project:'project-a',source:'project-a',checkoutRoots:['/fixture/a']};
+const grant={scopes:['read','write'],read_sources:['project-a'],write_source:'default',available_operations:['get_page','edit_page']};
+const input={mappings:[m],grant,detect:async()=>m.repository};
+assert.deepEqual(await auditMappings(input),[{project:'project-a',checkout:'PASS',read:'PASS',write:'BLOCKED',status:'READY'}]);
+assert.equal((await auditMappings({...input,grant:{...grant,write_source:'project-a'}}))[0].write,'PASS');
+assert.equal((await auditMappings({...input,grant:{...grant,read_sources:['default']}}))[0].status,'BLOCKED');
+assert.equal((await auditMappings({...input,detect:async()=>null}))[0].status,'BLOCKED');
+assert.equal((await auditMappings({...input,mappings:[m,m]}))[0].reason,'INVALID_MAPPING');
+assert.equal((await auditMappings({...input,grant:{...grant,available_operations:[]}}))[0].read,'BLOCKED');
+console.log('Mapping audit: exact checkout and independent read/write gates PASS');
