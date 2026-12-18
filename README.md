@@ -38,3 +38,7 @@ node scripts/read-oauth-session.mjs refresh HTTPS_MCP_URL HTTPS_METADATA_URL
 - `check` refreshes near expiry and verifies the live identity. `refresh` explicitly exercises refresh-token rotation. If no refresh token is issued, persistent authorization fails closed. A rotated token is saved only after live grant verification; an interrupted verification can require reauthorization.
 - Credentials are stored under the current user's `~/.gbrain-agent-memory/` (directory 0700, files 0600), isolated by endpoint; file writes are atomic and serialized. They are not encrypted at rest; OS account and disk security are required. No credential or checkpoint content is printed. A crash can leave a lock; inspect the recorded PID and remove only the stale lock after confirming there is no running session for that endpoint.
 - This is a CLI acceptance utility, not an installed global hook. Live authorization, refresh and project-source access must be independently verified.
+
+## Native-first integration
+
+Prefer an already authenticated harness-native GBrain connection when available. The portable advisory skill in `skills/gbrain-memory/SKILL.md` describes a safe workflow without copying tokens or assuming uniform tool names. The native recall planner in `core/native-recall-plan.mjs` resolves an exact repository mapping and returns the intended read operations; the harness still must verify its live grant and returned source. The planner does not perform network calls or install hooks. The independent OAuth probe remains a separate opt-in diagnostic.

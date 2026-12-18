@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {nativeRecallPlan} from '../core/native-recall-plan.mjs';
+const repository='example.org/team/project',mapping={repository,project:'project-a',source:'project-a'};
+const run=(mappings,repo=repository)=>nativeRecallPlan({cwd:'/fixture',mappings,detect:async()=>repo});
+const valid=await run([mapping]);
+assert.equal(valid.status,'READY');
+assert.deepEqual(valid.operations,[{name:'whoami',arguments:{}},{name:'get_page',arguments:{source_id:'project-a',slug:'current-checkpoint'}}]);
+assert.equal(valid.constraints.allowFallback,false);
+assert.equal(valid.constraints.requireReadGrant,true);
+for(const m of [[],[mapping,mapping],[{...mapping,source:'project-b'}],[{...mapping,project:'default',source:'default'}]]) assert.equal((await run(m)).status,'BLOCKED');
+assert.equal((await run([mapping],null)).reason,'REPOSITORY_UNRESOLVED');
+assert.equal((await run([mapping],'example.org/team/other')).reason,'PROJECT_UNRESOLVED');
+console.log('Native recall plan: exact mapping, scoped operations and no fallback PASS');
