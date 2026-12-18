@@ -14,3 +14,42 @@ jobs:
           node-version: '22'
       - run: npm ci --ignore-scripts
       - run: npm test
+      - name: Public content scan
+        run: node scripts/public-scan.mjs
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
+  release-artifact:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build versioned artifact
+        run: node scripts/release.mjs build dist
+      - name: Install, smoke test and roll back in an isolated home
+        run: |
+          set -eu
+          export GAM_HOME="$RUNNER_TEMP/gam-home"
+          mkdir -p "$GAM_HOME"
+          read -r SUM FILE < dist/SHA256SUMS
+          node scripts/release.mjs install "dist/$FILE" "$SUM"
+          DIR="$GAM_HOME/.gbrain-agent-memory/releases/current"
+          (cd "$DIR" && npm ci --ignore-scripts --omit=dev)
+          if node "$DIR/scripts/native-recall-plan.mjs" "$PWD" "$RUNNER_TEMP/missing.json"; then exit 1; fi
+          node scripts/release.mjs status
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gbrain-agent-memory-${{ github.sha }}
+          path: dist/
+          retention-days: 14
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high

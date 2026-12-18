@@ -58,3 +58,19 @@ Run `node scripts/native-recall-plan.mjs /path/to/checkout /path/to/private-map.
 `core/checkpoint-plan.mjs` validates an exact project grant, an existing managed block in `current-checkpoint`, and a caller-supplied previously observed revision. It normalizes structured evidence, compares semantic hashes (excluding the observation date), and returns `UNCHANGED`, `BLOCKED`, or a narrowly scoped proposed `edit_page` operation with deterministic request ID and expected revision. Unmanaged pages, foreign repositories, malformed blocks or conflicting evidence are not modified. Existing surrounding notes are preserved.
 
 `core/checkpoint-session.mjs` provides an injected-client, **plan-only by default** orchestration contract. An explicit execution opt-in checks the grant before reading, submits at most one edit, refuses stale revisions and pending requests, and verifies the exact resulting page and changed revision before reporting PASS. Network/ambiguous outcomes are not retried automatically. The caller is responsible for bounded native tool requests and verifying the operator's authorization. The current public implementation is fixture-tested only; no production writer or global hook is installed. Existing pages require explicit managed-block initialization; never replace an entire checkpoint automatically. Structured fields are restricted and screened heuristically, not a guarantee that all secret forms are recognized; review content before use.
+
+## Release gates, versioned install and rollback
+
+CI runs the unit suites, a heuristic public-content scan of Git-tracked files (`node scripts/public-scan.mjs`), a production dependency audit, dependency review on pull requests, and builds a reproducible versioned artifact that is installed, smoke-tested and rolled back in an isolated home. Tag builds (`vX.Y.Z`, matching `VERSION`) produce the same artifact with `SHA256SUMS`. The scanner prints only file, line and rule; operators can add private patterns from a local file via `GAM_SCAN_PATTERNS=/path/to/patterns` without committing them. It is not a complete secret detector, so content review remains required.
+
+Host-local install (no hooks, no global configuration, no network calls by the installer):
+
+```sh
+node scripts/release.mjs build dist
+node scripts/release.mjs install dist/gbrain-agent-memory-VERSION.tgz EXPECTED_SHA256
+(cd ~/.gbrain-agent-memory/releases/current && npm ci --ignore-scripts --omit=dev)
+node scripts/release.mjs status
+node scripts/release.mjs rollback
+```
+
+`install` requires the expected SHA-256, accepts only regular files and directories under one versioned top-level folder, refuses an already installed version, and switches `current` atomically. Releases live under `~/.gbrain-agent-memory/releases/` (0700, state file 0600); the previous ten versions are kept for `rollback`. Installing a release does not activate recall or checkpoint writes in any harness.
