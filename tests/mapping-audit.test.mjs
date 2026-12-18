@@ -10,3 +10,5 @@ assert.equal((await auditMappings({...input,detect:async()=>null}))[0].status,'B
 assert.equal((await auditMappings({...input,mappings:[m,m]}))[0].reason,'INVALID_MAPPING');
 assert.equal((await auditMappings({...input,grant:{...grant,available_operations:[]}}))[0].read,'BLOCKED');
 console.log('Mapping audit: exact checkout and independent read/write gates PASS');
+const parentOnly={...m,checkoutRoots:undefined,checkoutParents:['/fixture']};
+assert.equal((await auditMappings({...input,mappings:[parentOnly]}))[0].reason,'EXPLICIT_WORKTREE_REQUIRED');
