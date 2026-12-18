@@ -8,7 +8,7 @@ export async function checkReadSessionGrant(client){
  let listing;
  try{listing=await client.listTools({}, {signal:AbortSignal.timeout(5000)});}catch{throw new GrantCheckError('MCP_LIST_TOOLS_FAILED');}
  const names=new Set((listing?.tools??[]).map(t=>t.name));
- const prefixes=['','gbrain_','gbrain__'].filter(p=>names.has(p+'whoami')&&names.has(p+'get_page'));
+ const prefixes=['','gbrain_','gbrain__','gbrain-'].filter(p=>names.has(p+'whoami')&&names.has(p+'get_page'));
  if(prefixes.length!==1)throw new GrantCheckError('MCP_TOOL_NAMESPACE_UNSUPPORTED');
  let raw;
  try{raw=await createMcpTransport(client,{prefix:prefixes[0]})('whoami',{},{signal:AbortSignal.timeout(5000)});}catch{throw new GrantCheckError('MCP_WHOAMI_FAILED');}
