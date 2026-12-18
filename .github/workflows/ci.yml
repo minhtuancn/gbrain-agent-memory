@@ -16,3 +16,4 @@ jobs:
       - run: node tests/auto-recall.test.mjs
       - run: node tests/gbrain-response.test.mjs
       - run: node tests/gbrain-client.test.mjs
+      - run: node tests/git-repository.test.mjs
