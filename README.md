@@ -61,7 +61,7 @@ Run `node scripts/native-recall-plan.mjs /path/to/checkout /path/to/private-map.
 
 ## Release gates, versioned install and rollback
 
-CI runs the unit suites, a heuristic public-content scan of Git-tracked files (`node scripts/public-scan.mjs`), a production dependency audit (lockfile-pinned, `npm ci --ignore-scripts`), and builds a reproducible versioned artifact that is installed, smoke-tested and rolled back in an isolated home. Tag builds (`vX.Y.Z`, matching `VERSION`) produce the same artifact with `SHA256SUMS`. The scanner prints only file, line and rule; operators can add private patterns from a local file via `GAM_SCAN_PATTERNS=/path/to/patterns` without committing them. It is not a complete secret detector, so content review remains required. GitHub dependency review needs the repository Dependency graph setting; it is not enabled yet, so it is not part of the gate.
+CI runs the unit suites, a heuristic public-content scan of Git-tracked files (`node scripts/public-scan.mjs`), a production dependency audit (lockfile-pinned, `npm ci --ignore-scripts`), and builds a reproducible versioned artifact that is installed and smoke-tested in an isolated home (rollback is covered by the release unit suite). Tag builds (`vX.Y.Z`, matching `VERSION`) produce the same artifact with `SHA256SUMS`. The scanner prints only file, line and rule; operators can add private patterns from a local file via `GAM_SCAN_PATTERNS=/path/to/patterns` without committing them. It is not a complete secret detector, so content review remains required. GitHub dependency review needs the repository Dependency graph setting; it is not enabled yet, so it is not part of the gate.
 
 Host-local install (no hooks, no global configuration, no network calls by the installer):
 
