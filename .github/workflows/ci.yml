@@ -12,9 +12,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node tests/memory-policy.test.mjs
-      - run: node tests/auto-recall.test.mjs
-      - run: node tests/gbrain-response.test.mjs
-      - run: node tests/gbrain-client.test.mjs
-      - run: node tests/git-repository.test.mjs
-      - run: node tests/mcp-transport.test.mjs
+      - run: npm ci --ignore-scripts
+      - run: npm test
