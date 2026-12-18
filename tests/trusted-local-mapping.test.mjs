@@ -23,7 +23,26 @@ try{
  assert.equal(await detectTrustedRepository(sub,mappings),null);
  git(root,'config','--add','remote.origin.url','https://example.org/team/second.git');
  assert.equal(await detectTrustedRepository(root,mappings),null);
+ const parent=join(work,'agents'),wt=join(parent,'task-1'),wtsub=join(wt,'src'),loose=join(parent,'notes');
+ await mkdir(wtsub,{recursive:true});await mkdir(loose);
+ git(wt,'init','-q');git(wt,'remote','add','origin','https://example.org/team/project.git');
+ const pm={repository:m.repository,project:'fixture',source:'fixture',checkoutParents:[parent]};
+ assert.equal(await detectTrustedRepository(wtsub,[pm]),m.repository);
+ assert.equal(await detectTrustedRepository(parent,[pm]),null);
+ assert.equal(await detectTrustedRepository(loose,[pm]),null);
+ assert.equal(await detectTrustedRepository(wtsub,[{...pm,repository:'example.org/team/wrong'}]),null);
+ assert.equal(await detectTrustedRepository(wtsub,[pm,{...m,checkoutRoots:[wt]}]),null);
+ git(wtsub,'init','-q');git(wtsub,'remote','add','origin','https://example.org/team/project.git');
+ assert.equal(await detectTrustedRepository(wtsub,[pm]),null);
+ const plink=join(work,'agents-link');await symlink(parent,plink);
+ assert.equal(await detectTrustedRepository(join(plink,'task-1'),[{...pm,checkoutParents:[plink]}]),null);
+ await writeFile(manifest,JSON.stringify({version:1,mappings:[pm]}),{mode:0o600});
+ assert.equal((await readTrustedMapping(manifest)).length,1);
+ await writeFile(manifest,JSON.stringify({version:1,mappings:[{...pm,checkoutParents:[]}]}),{mode:0o600});
+ await assert.rejects(()=>readTrustedMapping(manifest),/Invalid mapping entry/);
+ await writeFile(manifest,JSON.stringify({version:1,mappings:[{...pm,checkoutParents:['relative/path']}]}),{mode:0o600});
+ await assert.rejects(()=>readTrustedMapping(manifest),/Invalid mapping entry/);
  await chmod(manifest,0o644);await assert.rejects(()=>readTrustedMapping(manifest),/Unsafe/);
  const link=join(work,'map-link');await symlink(manifest,link);await assert.rejects(()=>readTrustedMapping(link));
 }finally{await rm(work,{recursive:true,force:true});}
-console.log('Trusted local mapping: exact root/origin, permissions, nested repos and symlinks PASS');
+console.log('Trusted local mapping: exact root/origin, permissions, nested repos, symlinks and per-agent checkout parents PASS');

@@ -16,7 +16,8 @@ export async function readTrustedMapping(path){
   const parsed=JSON.parse(await file.readFile('utf8'));
   if(parsed?.version!==1||!Array.isArray(parsed.mappings)||parsed.mappings.length>100)throw new Error('Invalid mapping manifest');
   for(const m of parsed.mappings){
-   if(!m||typeof m.repository!=='string'||typeof m.project!=='string'||typeof m.source!=='string'||!Array.isArray(m.checkoutRoots)||!m.checkoutRoots.length||m.checkoutRoots.length>20||m.checkoutRoots.some(p=>typeof p!=='string'||!isAbsolute(p)))throw new Error('Invalid mapping entry');
+   const paths=(v,max)=>v===undefined||(Array.isArray(v)&&v.length<=max&&v.every(p=>typeof p==='string'&&isAbsolute(p)));
+   if(!m||typeof m.repository!=='string'||typeof m.project!=='string'||typeof m.source!=='string'||!paths(m.checkoutRoots,20)||!paths(m.checkoutParents,10)||!((m.checkoutRoots?.length||0)+(m.checkoutParents?.length||0)))throw new Error('Invalid mapping entry');
   }
   return parsed.mappings;
  }finally{await file.close();}
@@ -29,10 +30,19 @@ function within(root,cwd){
 export async function detectTrustedRepository(cwd,mappings){
  try{
   const current=await realpath(cwd), candidates=[];
-  for(const m of mappings)for(const root of m.checkoutRoots){
-   let canonical;try{canonical=await realpath(root);}catch{continue;}
-   if(canonical!==root||!within(canonical,current))continue;
-   candidates.push({root:canonical,repository:m.repository});
+  for(const m of mappings){
+   for(const root of m.checkoutRoots||[]){
+    let canonical;try{canonical=await realpath(root);}catch{continue;}
+    if(canonical!==root||!within(canonical,current))continue;
+    candidates.push({root:canonical,repository:m.repository});
+   }
+   // A declared parent trusts only its direct child directories as candidate checkouts (per-agent worktrees).
+   for(const parent of m.checkoutParents||[]){
+    let canonical;try{canonical=await realpath(parent);}catch{continue;}
+    if(canonical!==parent||canonical===current||!within(canonical,current))continue;
+    const child=relative(canonical,current).split(sep)[0];
+    candidates.push({root:canonical+sep+child,repository:m.repository});
+   }
   }
   if(candidates.length!==1)return null;
   const {root,repository}=candidates[0];
