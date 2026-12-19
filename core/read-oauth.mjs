@@ -2,8 +2,10 @@ import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {auth} from '@modelcontextprotocol/sdk/client/auth.js';
 
 // One ephemeral OAuth session. No credential files, shared tokens, or implicit scope escalation.
-export function createReadOAuth(options) {
- return createScopedOAuth({...options,scope:'read',clientName:'gbrain-agent-memory-read',label:'Read'});
+// clientId: optional owner-registered public client for servers without dynamic registration.
+export function createReadOAuth({clientId,...options}) {
+ if(clientId!==undefined&&(typeof clientId!=='string'||!/^[A-Za-z0-9_.:-]{1,200}$/.test(clientId)))throw new Error('Invalid client id');
+ return createScopedOAuth({...options,preregistered:clientId,scope:'read',clientName:'gbrain-agent-memory-read',label:'Read'});
 }
 // Same session for the opt-in checkpoint acceptance run; the token must carry exactly "read write".
 // Nothing is persisted; only the public client ID is kept so the owner can grant this one client.

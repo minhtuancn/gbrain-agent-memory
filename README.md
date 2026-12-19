@@ -24,6 +24,8 @@ node scripts/read-oauth-probe.mjs HTTPS_MCP_URL HTTPS_METADATA_URL 18777
 
 Open the generated authorization URL in a browser that can reach the probe's loopback callback. If running on a remote host, forward the loopback port over SSH first. Owner consent is required where the server enforces it. This is an opt-in diagnostic, not unattended login or a global agent hook. A successful identity probe does not establish project-source authorization or automatic recall; those gates must be checked separately.
 
+On a server without dynamic client registration, register a public read-only client for the loopback redirect URI and set `GAM_READ_CLIENT_ID` to its ID before running the probe or the session commands.
+
 ## Persistent read-only session (opt-in, Linux)
 
 After testing, use the dedicated session utility from a private, local terminal. Keep the home directory on a trusted host-local filesystem (not a shared/network mount).
