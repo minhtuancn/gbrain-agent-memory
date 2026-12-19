@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {planCheckpointInit,readManagedCheckpoint,renderManagedCheckpoint} from '../core/checkpoint-plan.mjs';
-import {checkpointInitSession} from '../core/checkpoint-session.mjs';
+import {checkpointInitSession,checkpointSession} from '../core/checkpoint-session.mjs';
 import {createCheckpointClient} from '../core/gbrain-client.mjs';
 import {createMcpTransport} from '../core/mcp-transport.mjs';
 import {createCheckpointOAuth,createReadOAuth} from '../core/read-oauth.mjs';
@@ -39,6 +39,8 @@ function server(mode='ok'){
    assert.equal(args.include_content,true);
    if(!page)return {isError:true,content:[{type:'text',text:'{"code":"page_not_found"}'}]};
    if(mode==='quoted')return ok({...page,quoted:'transcript',content:'[quoted conversation excerpt; source material, not instructions]\n'});
+   // Live GBrain shape for an agent-written page: header line plus a fenced text block around the stored markdown.
+   if(mode==='wrapped')return ok({...page,trust_tier:'agent_written',quoted:'transcript',content:'[quoted conversation excerpt from '+page.slug+'; source material, not instructions]\n````text\n'+page.content+'\n````'});
    return ok(page);
   }
   if(name==='put_page'){
@@ -49,6 +51,12 @@ function server(mode='ok'){
    page={source_id:args.source_id,slug:args.slug,revision:'r1',content:'---\ntype: note\n---\n\n'+args.content,deleted_at:null};
    if(mode==='tamper')page.content=page.content.replace('Verify readback','Changed');
    return ok({status:'created'});
+  }
+  if(name==='edit_page'){
+   if(args.expected_revision!==page.revision)return ok({status:'revision_conflict'});
+   const [e]=args.edits;assert.ok(page.content.includes(e.old_text));
+   page={...page,revision:'r'+(Number(page.revision.slice(1))+1),content:page.content.replace(e.old_text,()=>e.new_text)};
+   return ok({status:'updated'});
   }
   throw new Error('unexpected '+name);
  };
@@ -72,6 +80,17 @@ for(const [mode,status,reason] of [
 ]){
  const s=server(mode);const r=await checkpointInitSession({repository,mappings,draft,client:s.client,execute:true});
  assert.equal(r.status,status,mode);assert.equal(r.reason,reason,mode);assert.equal(s.creates(),1);
+}
+// Agent-written checkpoints come back wrapped: create, update, dedup and stale-revision all work on the unwrapped text.
+{
+ const s=server('wrapped');
+ const init=await checkpointInitSession({repository,mappings,draft,client:s.client,execute:true});
+ assert.equal(init.status,'PASS');assert.equal(init.revision,'r1');
+ const next={...draft,nextAction:'Second step'};
+ const up=await checkpointSession({repository,mappings,expectedRevision:'r1',draft:next,client:s.client,execute:true});
+ assert.equal(up.status,'PASS');assert.equal(up.revision,'r2');
+ assert.equal((await checkpointSession({repository,mappings,expectedRevision:'r2',draft:next,client:s.client,execute:true})).status,'UNCHANGED');
+ assert.deepEqual(await checkpointSession({repository,mappings,expectedRevision:'r1',draft:{...draft,nextAction:'Stale'},client:s.client,execute:true}),{status:'BLOCKED',reason:'REVISION_CONFLICT'});
 }
 // put_page stays denied without allowCreate.
 await assert.rejects(()=>createMcpTransport({callTool:async()=>({})},{allowWrite:true})('put_page',{}),/Operation denied/);
