@@ -95,7 +95,8 @@ try{
  ok=dedup.status==='UNCHANGED'&&stale.status==='BLOCKED'&&stale.reason==='REVISION_CONFLICT';
  console.log(ok?'CHECKPOINT_ACCEPTANCE_PASS':'CHECKPOINT_ACCEPTANCE_FAIL');
 }catch(e){
- if(e?.message!=='stop')console.error('CHECKPOINT_ACCEPTANCE_BLOCKED');
+ // Only this project's own short error text and machine codes are shown, never server message bodies.
+ if(e?.message!=='stop')console.error('CHECKPOINT_ACCEPTANCE_BLOCKED',[/^[A-Za-z ]{1,60}$/.test(e?.message??'')?e.message:'',/^[a-z_]{1,64}$/.test(e?.code??'')?e.code:''].filter(Boolean).join(' '));
 }finally{
  clearTimeout(timer);process.exitCode=ok?0:1;
  await client?.close().catch(()=>{});server.closeAllConnections();if(server.listening)await new Promise(resolve=>server.close(resolve));

@@ -8,7 +8,8 @@ export function createMcpTransport(client,{prefix='',allowWrite=false,allowCreat
   if(!result || result.isError) throw toolError(result);
   if(result.structuredContent && typeof result.structuredContent==='object') return result.structuredContent;
   const blocks=result.content;
-  if(!Array.isArray(blocks)||blocks.length!==1||blocks[0].type!=='text'||typeof blocks[0].text!=='string'||blocks[0].text.length>262144) throw new Error('Invalid MCP response');
+  // GBrain may append advisory "[gbrain notice ...]" text blocks after the JSON payload; nothing else is accepted.
+  if(!Array.isArray(blocks)||blocks.length<1||blocks.length>4||!blocks.every(b=>b?.type==='text'&&typeof b.text==='string'&&b.text.length<=262144)||!blocks.slice(1).every(b=>b.text.startsWith('[gbrain notice '))) throw new Error('Invalid MCP response');
   const data=JSON.parse(blocks[0].text);
   if(!data||typeof data!=='object'||Array.isArray(data)) throw new Error('Invalid MCP payload');
   return data;
