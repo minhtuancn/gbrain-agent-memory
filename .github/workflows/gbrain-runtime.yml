@@ -1,0 +1,87 @@
+name: GBrain runtime image
+on:
+  pull_request:
+    paths: ['runtime/**', 'tests/runtime/**', '.github/workflows/gbrain-runtime.yml']
+  schedule:
+    - cron: '30 18 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gbrain-runtime-${{ github.event_name == 'pull_request' && github.ref || 'stable' }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Unit tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/runtime -v
+      - name: Validate upstream build on pull request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api repos/garrytan/gbrain/releases/latest > "$RUNNER_TEMP/release.json"
+          export VERSION=$(python3 runtime/prepare-release.py version "$RUNNER_TEMP/release.json")
+          export IMAGE=local/gbrain-runtime
+          bash runtime/build.sh
+  publish:
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve stable release and authenticate
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api repos/garrytan/gbrain/releases/latest > "$RUNNER_TEMP/release.json"
+          VERSION=$(python3 runtime/prepare-release.py version "$RUNNER_TEMP/release.json")
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-runtime"
+          printf 'version=%s\nimage=%s\n' "$VERSION" "$IMAGE" >> "$GITHUB_OUTPUT"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Refuse to overwrite existing version
+        id: registry
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          IMAGE: ${{ steps.release.outputs.image }}
+        run: |
+          set -eu
+          if docker manifest inspect "$IMAGE:$VERSION" >/dev/null 2>"$RUNNER_TEMP/registry-check.err"; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          elif grep -Eqi 'manifest unknown|no such manifest|not found|name unknown' "$RUNNER_TEMP/registry-check.err"; then
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Registry access failed; refusing to replace unknown tag' >&2
+            exit 1
+          fi
+      - name: Build verified image
+        if: steps.registry.outputs.present == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+          IMAGE: ${{ steps.release.outputs.image }}
+        run: bash runtime/build.sh
+      - name: Publish versioned image only
+        if: steps.registry.outputs.present == 'false'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          IMAGE: ${{ steps.release.outputs.image }}
+        run: |
+          set -eu
+          docker push "$IMAGE:$VERSION"
+          docker manifest inspect "$IMAGE:$VERSION" >/dev/null
+          echo "Published $IMAGE:$VERSION (not deployed)" >> "$GITHUB_STEP_SUMMARY"
