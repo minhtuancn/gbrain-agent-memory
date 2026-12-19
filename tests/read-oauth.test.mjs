@@ -43,4 +43,22 @@ function fixture(scope='read',crossOrigin=false,onAuthorized){
 await assert.rejects(()=>fixture('read',true).session.begin(),/initialization failed/);
 assert.throws(()=>createReadOAuth({url,resourceMetadataUrl:'https://other.example/metadata',redirectUrl}),/endpoint/);
 assert.throws(()=>createReadOAuth({url,resourceMetadataUrl,redirectUrl:'http://0.0.0.0:18777/callback'}),/callback/);
+{
+ // Pre-registered public client: no registration request, client_id sent on authorize and token.
+ const calls=[];
+ const fetchFn=async(input,init)=>{
+  const u=new URL(input);calls.push(u.pathname);
+  if(u.pathname.includes('oauth-protected-resource'))return response({resource:url,authorization_servers:[origin],scopes_supported:['read','write']});
+  if(u.pathname.includes('oauth-authorization-server')||u.pathname.includes('openid-configuration'))return response({issuer:origin,authorization_endpoint:origin+'/authorize',token_endpoint:origin+'/token',response_types_supported:['code'],grant_types_supported:['authorization_code','refresh_token'],code_challenge_methods_supported:['S256']});
+  if(u.pathname==='/token'){assert.equal(new URLSearchParams(init.body).get('client_id'),'owner-read');return response({access_token:'fixture-access',token_type:'Bearer',scope:'read',refresh_token:'r'});}
+  throw new Error('Unexpected endpoint');
+ };
+ let saved;
+ const session=createReadOAuth({url,resourceMetadataUrl,redirectUrl,fetchFn,clientId:'owner-read',onAuthorized:v=>{saved=v;}});
+ const a=new URL(await session.begin());assert.equal(a.searchParams.get('client_id'),'owner-read');
+ const cb=new URL(redirectUrl);cb.searchParams.set('code','fixture-code');cb.searchParams.set('state',a.searchParams.get('state'));
+ assert.equal(await session.complete(cb.href),'fixture-access');
+ assert.equal(saved.registration.client_id,'owner-read');assert.ok(!calls.includes('/register'));
+ assert.throws(()=>createReadOAuth({url,resourceMetadataUrl,redirectUrl,clientId:''}),/Invalid client id/);
+}
 console.log('Read-only OAuth PKCE, state, scope and origin checks PASS');

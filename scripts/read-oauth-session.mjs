@@ -20,7 +20,7 @@ async function checkGrant(accessToken){
 async function authorize(){
  const redirectUrl='http://127.0.0.1:'+port+'/callback';
  let record;
- const session=createReadOAuth({url,resourceMetadataUrl,redirectUrl,onAuthorized:({registration,token})=>{record=credentialRecord({url,resourceMetadataUrl,registration,token});}});
+ const session=createReadOAuth({url,resourceMetadataUrl,redirectUrl,clientId:process.env.GAM_READ_CLIENT_ID||undefined,onAuthorized:({registration,token})=>{record=credentialRecord({url,resourceMetadataUrl,registration,token});}});
  let resolveCallback,rejectCallback,busy=false;
  const callback=new Promise((resolve,reject)=>{resolveCallback=resolve;rejectCallback=reject;});
  void callback.catch(()=>{});
