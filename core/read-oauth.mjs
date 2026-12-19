@@ -7,18 +7,20 @@ export function createReadOAuth(options) {
 }
 // Same session for the opt-in checkpoint acceptance run; the token must carry exactly "read write".
 // Nothing is persisted; only the public client ID is kept so the owner can grant this one client.
-export function createCheckpointOAuth({onAuthorized,...options}) {
+// clientId: a public client the owner registered beforehand, for servers without dynamic registration.
+export function createCheckpointOAuth({onAuthorized,clientId:preregistered,...options}) {
+ if(preregistered!==undefined&&(typeof preregistered!=='string'||!/^[A-Za-z0-9_.:-]{1,200}$/.test(preregistered)))throw new Error('Invalid client id');
  let clientId;
- const session=createScopedOAuth({...options,scope:'read write',clientName:'gbrain-agent-memory-checkpoint-acceptance',label:'Checkpoint',onAuthorized:({registration})=>{clientId=registration?.client_id;}});
+ const session=createScopedOAuth({...options,preregistered,scope:'read write',clientName:'gbrain-agent-memory-checkpoint-acceptance',label:'Checkpoint',onAuthorized:({registration})=>{clientId=registration?.client_id;}});
  return {begin:()=>session.begin(),complete:async cb=>({accessToken:await session.complete(cb),clientId}),};
 }
-function createScopedOAuth({url,resourceMetadataUrl,redirectUrl,fetchFn=fetch,onAuthorized,scope,clientName,label}) {
+function createScopedOAuth({url,resourceMetadataUrl,redirectUrl,fetchFn=fetch,onAuthorized,scope,clientName,label,preregistered}) {
  const endpoint=new URL(url), metadata=new URL(resourceMetadataUrl), redirect=new URL(redirectUrl);
  const safe=u=>u.protocol==='https:' && u.origin===endpoint.origin && !u.username && !u.password && !u.hash;
  if(!safe(endpoint)||endpoint.search||!safe(metadata)||metadata.search) throw new Error('Invalid OAuth endpoint');
  if(redirect.protocol!=='http:'||redirect.hostname!=='127.0.0.1'||!redirect.port||redirect.username||redirect.password||redirect.search||redirect.hash) throw new Error('Invalid callback');
  const state=randomBytes(32).toString('base64url');
- let registration, token, verifier, authorizationUrl, phase='initial';
+ let registration=preregistered?{client_id:preregistered,token_endpoint_auth_method:'none'}:undefined, token, verifier, authorizationUrl, phase='initial';
  const scopedFetch=async(input,init)=>{
   const u=new URL(typeof input==='string'||input instanceof URL?input:input.url);
   if(!safe(u)) throw new Error('Cross-origin OAuth request denied');

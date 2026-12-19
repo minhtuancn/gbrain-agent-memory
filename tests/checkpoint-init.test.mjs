@@ -97,5 +97,27 @@ for(const [scope,ok] of [['read write',true],['read',false]]){
  if(ok)assert.deepEqual(await session.complete(cb.href),{accessToken:'fixture-access',clientId:'acceptance-client'});
  else await assert.rejects(()=>session.complete(cb.href),/Checkpoint OAuth exchange failed/);
 }
+// A server without dynamic registration (as observed live) needs a pre-registered public client.
+function noDcrFetch(){
+ const seen=[];
+ const fn=async(input,init)=>{
+  const u=new URL(input),r=(d,s=200)=>Response.json(d,{status:s});seen.push(u.pathname);
+  if(u.pathname.includes('oauth-protected-resource'))return r({resource:url,authorization_servers:[origin+'/'],scopes_supported:['read','write']});
+  if(u.pathname.includes('oauth-authorization-server')||u.pathname.includes('openid-configuration'))return r({issuer:origin+'/',authorization_endpoint:origin+'/authorize',token_endpoint:origin+'/token',response_types_supported:['code'],grant_types_supported:['authorization_code','refresh_token'],code_challenge_methods_supported:['S256'],token_endpoint_auth_methods_supported:['none']});
+  if(u.pathname==='/token'){const b=new URLSearchParams(init.body);assert.equal(b.get('client_id'),'owner-client');assert.equal(b.get('client_secret'),null);return r({access_token:'fixture-access',token_type:'Bearer',scope:'read write'});}
+  throw new Error('unexpected '+u.pathname);
+ };
+ return {fn,seen};
+}
+{
+ const {fn,seen}=noDcrFetch();
+ const session=createCheckpointOAuth({url,resourceMetadataUrl,redirectUrl,fetchFn:fn,clientId:'owner-client'});
+ const a=new URL(await session.begin());assert.equal(a.searchParams.get('client_id'),'owner-client');
+ const cb=new URL(redirectUrl);cb.searchParams.set('code','c');cb.searchParams.set('state',a.searchParams.get('state'));
+ assert.deepEqual(await session.complete(cb.href),{accessToken:'fixture-access',clientId:'owner-client'});
+ assert.ok(!seen.includes('/register'));
+}
+await assert.rejects(()=>createCheckpointOAuth({url,resourceMetadataUrl,redirectUrl,fetchFn:noDcrFetch().fn}).begin(),/Checkpoint OAuth initialization failed/);
+assert.throws(()=>createCheckpointOAuth({url,resourceMetadataUrl,redirectUrl,clientId:'bad id'}),/Invalid client id/);
 assert.equal(typeof createReadOAuth,'function');
 console.log('Checkpoint init: plan, create-once, readback, quoted and OAuth scope PASS');

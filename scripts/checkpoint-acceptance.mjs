@@ -27,7 +27,11 @@ if(!commit){console.error('Set GAM_ACCEPTANCE_COMMIT to the 40- or 64-character 
 const draft=nextAction=>({repository,project:source,source,branch:'acceptance',commit,date:new Date().toISOString().slice(0,10),status:'PASS',evidence:[{kind:'manual',ref:'checkpoint-acceptance',status:'PASS'}],nextAction,rollback:'Delete the test source'});
 
 const redirectUrl='http://127.0.0.1:'+port+'/callback';
-const session=createCheckpointOAuth({url,resourceMetadataUrl,redirectUrl});
+// Servers without dynamic client registration need a public client the owner registered for redirectUrl.
+const preregistered=process.env.GAM_ACCEPTANCE_CLIENT_ID||undefined;
+let session;
+try{session=createCheckpointOAuth({url,resourceMetadataUrl,redirectUrl,clientId:preregistered});}
+catch{console.error('GAM_ACCEPTANCE_CLIENT_ID is not a valid client id.');process.exit(2);}
 let resolveCallback,rejectCallback,client,busy=false;
 const callback=new Promise((resolve,reject)=>{resolveCallback=resolve;rejectCallback=reject;});
 void callback.catch(()=>{});
@@ -43,15 +47,23 @@ const timer=setTimeout(()=>rejectCallback(new Error('Authorization timed out')),
 let ok=false;
 try{
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
+ let authorizationUrl;
+ try{authorizationUrl=await session.begin();}
+ catch(e){
+  if(!preregistered)console.error('Authorization could not start. If the server has no dynamic client registration, register a public client for '+redirectUrl+' and set GAM_ACCEPTANCE_CLIENT_ID.');
+  throw e;
+ }
  console.log('1. Open this authorization URL in a browser that can reach the loopback callback:');
- console.log(await session.begin());
+ console.log(authorizationUrl);
  const {accessToken,clientId}=await callback;
  clearTimeout(timer);
  if(typeof clientId!=='string'||!/^[A-Za-z0-9_.:-]{1,200}$/.test(clientId))throw new Error('No client id');
- console.log('2. On the GBrain host, preview and then apply a grant for this client only:');
- console.log('   gbrain auth rescope --client '+clientId+' --sources '+source+' --operations whoami,get_page,edit_page,put_page --dry-run');
- console.log('   Repeat without --dry-run after reviewing it.');
- await ask('3. Press Enter once the grant is applied (or Ctrl+C to stop without writing). ');
+ if(!preregistered){
+  console.log('2. On the GBrain host, preview and then apply a grant for this client only:');
+  console.log('   gbrain auth rescope --client '+clientId+' --sources '+source+' --operations whoami,get_page,edit_page,put_page --dry-run');
+  console.log('   Repeat without --dry-run after reviewing it.');
+  await ask('3. Press Enter once the grant is applied (or Ctrl+C to stop without writing). ');
+ }
  client=await connectHttp({url,accessToken});
  const gbrain=createCheckpointClient(createMcpTransport(client,{allowWrite:true,allowCreate:true}));
  const grant=await gbrain.whoami();
