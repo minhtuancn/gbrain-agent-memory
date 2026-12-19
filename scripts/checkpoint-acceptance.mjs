@@ -26,6 +26,9 @@ const commit=resolveAcceptanceCommit({cwd:dirname(fileURLToPath(import.meta.url)
 if(!commit){console.error('Set GAM_ACCEPTANCE_COMMIT to the 40- or 64-character commit of this release, or run from a Git checkout.');process.exit(2);}
 const draft=nextAction=>({repository,project:source,source,branch:'acceptance',commit,date:new Date().toISOString().slice(0,10),status:'PASS',evidence:[{kind:'manual',ref:'checkpoint-acceptance',status:'PASS'}],nextAction,rollback:'Delete the test source'});
 
+// A short-lived bearer token limited to the test source skips the OAuth flow. It is read once and removed from the environment.
+const token=process.env.GAM_ACCEPTANCE_TOKEN;delete process.env.GAM_ACCEPTANCE_TOKEN;
+if(token!==undefined&&!/^[A-Za-z0-9._~+/=-]{16,4096}$/.test(token)){console.error('GAM_ACCEPTANCE_TOKEN is not a valid bearer token.');process.exit(2);}
 const redirectUrl='http://127.0.0.1:'+port+'/callback';
 // Servers without dynamic client registration need a public client the owner registered for redirectUrl.
 const preregistered=process.env.GAM_ACCEPTANCE_CLIENT_ID||undefined;
@@ -46,6 +49,8 @@ const ask=q=>new Promise(resolve=>{const rl=createInterface({input:process.stdin
 const timer=setTimeout(()=>rejectCallback(new Error('Authorization timed out')),180000);
 let ok=false;
 try{
+ let accessToken=token;
+ if(!accessToken){
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
  let authorizationUrl;
  try{authorizationUrl=await session.begin();}
@@ -55,8 +60,9 @@ try{
  }
  console.log('1. Open this authorization URL in a browser that can reach the loopback callback:');
  console.log(authorizationUrl);
- const {accessToken,clientId}=await callback;
+ const authorized=await callback;
  clearTimeout(timer);
+ accessToken=authorized.accessToken;const clientId=authorized.clientId;
  if(typeof clientId!=='string'||!/^[A-Za-z0-9_.:-]{1,200}$/.test(clientId))throw new Error('No client id');
  if(!preregistered){
   console.log('2. On the GBrain host, preview and then apply a grant for this client only:');
@@ -64,6 +70,8 @@ try{
   console.log('   Repeat without --dry-run after reviewing it.');
   await ask('3. Press Enter once the grant is applied (or Ctrl+C to stop without writing). ');
  }
+ }
+ clearTimeout(timer);
  client=await connectHttp({url,accessToken});
  const gbrain=createCheckpointClient(createMcpTransport(client,{allowWrite:true,allowCreate:true}));
  const grant=await gbrain.whoami();
