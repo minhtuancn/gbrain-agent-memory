@@ -24,6 +24,8 @@ node scripts/read-oauth-probe.mjs HTTPS_MCP_URL HTTPS_METADATA_URL 18777
 
 Open the generated authorization URL in a browser that can reach the probe's loopback callback. If running on a remote host, forward the loopback port over SSH first. Owner consent is required where the server enforces it. This is an opt-in diagnostic, not unattended login or a global agent hook. A successful identity probe does not establish project-source authorization or automatic recall; those gates must be checked separately.
 
+On a server without dynamic client registration, register a public read-only client for the loopback redirect URI and set `GAM_READ_CLIENT_ID` to its ID before running the probe or the session commands.
+
 ## Persistent read-only session (opt-in, Linux)
 
 After testing, use the dedicated session utility from a private, local terminal. Keep the home directory on a trusted host-local filesystem (not a shared/network mount).
@@ -66,6 +68,14 @@ Run `node scripts/native-recall-plan.mjs /path/to/checkout /path/to/private-map.
 `createCheckpointClient(transport)` in `core/gbrain-client.mjs` connects `checkpointSession` to a native MCP transport. It always reads with `include_content:true` and keeps only `source_id`, `slug`, `revision`, `content` and `deleted_at`; grant metadata other than scopes, read sources, write source and operations is dropped. `edit_page` is forwarded only with an expected revision and 1 to 50 literal edits, never with `force`, and the transport rejects it unless created with `allowWrite: true`. A `page_not_found` reply becomes `PAGE_MISSING`; other tool errors expose only their short code.
 
 A read-only check against a live GBrain (2026-12-18) showed that agent-written pages are returned wrapped as quoted source material (`quoted: "transcript"`), so their returned text is not the stored markdown. Such pages are reported as `PAGE_QUOTED` and are never edited. Operator-curated pages, such as the existing infrastructure checkpoint, come back unwrapped but have no managed block yet, so they report `MANAGED_BLOCK_MISSING`. Creating or initializing a managed checkpoint, and an end-to-end write, still need a dedicated test source and grant.
+
+### Live checkpoint acceptance (opt-in, one shot)
+
+`node scripts/checkpoint-acceptance.mjs HTTPS_MCP_URL HTTPS_METADATA_URL TEST_SOURCE [PORT]` runs the end-to-end check for issue #2 from a private terminal. It registers a dedicated OAuth client with scope `read write`, prints that client's public ID, and waits while the owner grants it the test source only (for example with `gbrain auth rescope --client ID --sources TEST_SOURCE --operations whoami,get_page,edit_page,put_page`, previewed with `--dry-run`). It then refuses to continue unless the live grant reads and writes exactly that one source.
+
+A server without dynamic client registration (`registration_endpoint` absent from its OAuth metadata, as observed on 2026-12-19) cannot issue that client. The owner then registers a public client (`token_endpoint_auth_method: none`) for the redirect URI `http://127.0.0.1:PORT/callback`, grants it the test source as above, and runs the script with `GAM_ACCEPTANCE_CLIENT_ID` set to that client's ID; the grant pause is skipped and the isolation check still applies.
+
+The run creates the first managed `current-checkpoint` if the page is missing (`put_page` with no expected revision, never `force`), applies one revision-guarded update, checks that repeating it is `UNCHANGED`, and checks that a stale revision is refused with `REVISION_CONFLICT`. Each step prints only its status. It uses a synthetic repository identity, so it can never match a real checkout mapping, and it refuses `default`, `conversations` and `infrastructure` as the test source. Nothing is persisted; the token lives only for the run. From a Git checkout the recorded commit is `HEAD`; an installed release has no `.git`, so set `GAM_ACCEPTANCE_COMMIT` to the release's commit. If the server returns the new page as quoted source material, the run stops with `READBACK_QUOTED`, which answers whether agent-written checkpoints can be verified.
 
 ## Release gates, versioned install and rollback
 

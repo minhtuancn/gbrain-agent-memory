@@ -76,3 +76,23 @@ export function planCheckpoint({repository,mappings,grant,page,expectedRevision,
   edits:[{old_text:prior.old,new_text:renderManagedCheckpoint(record)}]
  }}};
 }
+
+// Read back a managed block; throws on anything that is not exactly one valid block.
+export function readManagedCheckpoint(content){const {record,semanticHash}=inspectBlock(content);return {record,semanticHash};}
+// Pure plan to create the first managed checkpoint on a source that has no current-checkpoint page.
+// Never used for an existing page: those keep the revision-guarded edit path.
+export function planCheckpointInit({repository,mappings,grant,page,draft}){
+ const target=resolveProject(repository,mappings);
+ if(!target)return blocked('PROJECT_UNRESOLVED');
+ if(!checkpointGrantAllowed(target,grant)||!grant.available_operations.includes('put_page'))return blocked('SOURCE_DENIED');
+ if(page?.quoted===true)return blocked('PAGE_QUOTED');
+ if(page?.missing!==true)return blocked('PAGE_EXISTS');
+ let record;
+ try{record=normalizeDraft(draft);}catch{return blocked('INVALID_DRAFT');}
+ if(record.repository!==repository||record.project!==target.project||record.source!==target.source)return blocked('DRAFT_MISMATCH');
+ const nextHash=semanticHash(record);
+ return {status:'READY',semanticHash:nextHash,operation:{name:'put_page',arguments:{
+  source_id:target.source,slug:SLUG,content:renderManagedCheckpoint(record)+'\n',
+  request_id:'checkpoint-init-'+hash([target.source,SLUG,nextHash])
+ }}};
+}

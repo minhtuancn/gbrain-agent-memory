@@ -1,9 +1,9 @@
 // Adapt an already connected MCP SDK client. Authentication and connection ownership stay with the caller.
-// Writes (edit_page only) stay denied unless the caller opts in with allowWrite.
-export function createMcpTransport(client,{prefix='',allowWrite=false}={}) {
+// Writes stay denied unless the caller opts in: allowWrite for edit_page, allowCreate for put_page.
+export function createMcpTransport(client,{prefix='',allowWrite=false,allowCreate=false}={}) {
  if(typeof client?.callTool!=='function') throw new TypeError('MCP client required');
  return async(name,args,{signal}={})=>{
-  if(!(['whoami','get_page'].includes(name)||(allowWrite===true&&name==='edit_page'))) throw new Error('Operation denied');
+  if(!(['whoami','get_page'].includes(name)||(allowWrite===true&&name==='edit_page')||(allowCreate===true&&name==='put_page'))) throw new Error('Operation denied');
   const result=await client.callTool({name:prefix+name,arguments:args},undefined,{signal});
   if(!result || result.isError) throw toolError(result);
   if(result.structuredContent && typeof result.structuredContent==='object') return result.structuredContent;

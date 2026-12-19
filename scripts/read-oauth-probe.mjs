@@ -10,7 +10,7 @@ if(!url||!resourceMetadataUrl||!Number.isInteger(port)||port<1024||port>65535){
  console.error('Usage: node scripts/read-oauth-probe.mjs HTTPS_MCP_URL HTTPS_METADATA_URL [PORT]');process.exit(2);
 }
 const redirectUrl='http://127.0.0.1:'+port+'/callback';
-const session=createReadOAuth({url,resourceMetadataUrl,redirectUrl});
+const session=createReadOAuth({url,resourceMetadataUrl,redirectUrl,clientId:process.env.GAM_READ_CLIENT_ID||undefined});
 let resolveCallback,rejectCallback,client,busy=false;
 const callback=new Promise((resolve,reject)=>{resolveCallback=resolve;rejectCallback=reject;});
 void callback.catch(()=>{});
