@@ -20,6 +20,9 @@ LABEL = "gbrain.baseline.run"
 MARKER = "Synthetic baseline recovery canary Q7R4"
 SLUG = "baseline-canary"
 URL = "http://127.0.0.1:3131"
+# Explicit TLS disable only on the synthetic internal network, no real credentials.
+LAB_DB = "gbrain_fixture"
+LAB_DB_URL = "postgresql://postgres@db:5432/gbrain_fixture?sslmode=disable"
 LIMIT = 64 * 1024 * 1024
 
 class Blocked(Exception):
@@ -82,6 +85,20 @@ def file_hash(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
+def classify_failure(raw):
+    # Fixed categories only, never log command output or generated tokens.
+    data = raw.lower()
+    for reason, fragments in (("TLS", (b"ssl", b"tls", b"certificate")),
+                              ("NETWORK", (b"econnrefused", b"enotfound", b"connection refused", b"timeout")),
+                              ("AUTH", (b"authentication", b"password")),
+                              ("PGVECTOR", (b"pgvector", b"extension")),
+                              ("CONFIG", (b"unknown flag", b"config", b"require")),
+                              ("NOT_FOUND", (b"not found", b"no page")),
+                              ("PERMISSION", (b"permission", b"denied"))):
+        if any(x in data for x in fragments):
+            return reason
+    return "OTHER"
+
 class Lab:
     def __init__(self, pg):
         self.pg = pg
@@ -96,7 +113,7 @@ class Lab:
                            stdout=output if output is not None else subprocess.PIPE,
                            stderr=subprocess.PIPE, timeout=timeout, check=False)
         if p.returncode != 0 and not allowed:
-            raise Blocked(f"{self.stage}:DOCKER_{args[0].upper()}_{p.returncode}")
+            raise Blocked(f"{self.stage}:DOCKER_{args[0].upper()}_{p.returncode}:{classify_failure(p.stderr)}")
         return p
 
     def resolve_brain(self):
@@ -121,10 +138,10 @@ class Lab:
         self.run("run", "-d", "--pull", "never", "--name", pg, "--label", LABEL+"="+self.run_id,
                  "--network", net, "--network-alias", "db", "--memory", "768m", "--cpus", "1",
                  "--pids-limit", "128", "--security-opt", "no-new-privileges",
-                 "--env", "POSTGRES_HOST_AUTH_METHOD=trust", self.pg)
+                 "--env", "POSTGRES_HOST_AUTH_METHOD=trust", "--env", "POSTGRES_DB="+LAB_DB, self.pg)
         for _ in range(50):
             ready = self.run("exec", pg, "sh", "-c",
-                             'test "$(cat /proc/1/comm)" = postgres && pg_isready -U postgres -d postgres',
+                             'test "$(cat /proc/1/comm)" = postgres && pg_isready -U postgres -d gbrain_fixture',
                              allowed=True, timeout=5)
             if ready.returncode == 0:
                 break
@@ -147,13 +164,18 @@ class Lab:
         return self.run("exec", "-i", app, "gbrain", *args, data=data).stdout
 
     def seed(self, app):
-        self.stage = "seed_gbrain"
-        self.g(app, "init", "--url", "postgresql://postgres@db:5432/postgres", "--no-embedding", "--non-interactive", "--json")
+        self.stage = "seed_init"
+        self.g(app, "init", "--url", LAB_DB_URL, "--no-embedding", "--non-interactive", "--json")
+        self.stage = "seed_disable_upgrade"
         self.g(app, "config", "set", "self_upgrade.mode", "off")
+        self.stage = "seed_file"
         self.run("exec", "-i", app, "sh", "-c", "mkdir -p /brain/fixture && cat > /brain/fixture/baseline-canary.md",
                  data=("# Baseline canary\n\n"+MARKER+"\n").encode())
+        self.stage = "seed_import"
         self.g(app, "import", "/brain/fixture", "--no-embed")
+        self.stage = "seed_cli_read"
         require(MARKER in self.g(app, "get", SLUG).decode(), "CLI_CANARY_MISSING")
+        self.stage = "seed_mint_read_token"
         return parse_token(self.g(app, "auth", "create", "fixture-reader", "--scopes", "read").decode())
 
     def http(self, app, path, *, payload=None, token=None, session=None, protocol=None):
@@ -224,7 +246,7 @@ class Lab:
                 "FIXTURE_WRITE_FENCE_NOT_VERIFIED")
         dump, home = directory/"database.dump", directory/"brain.tar"
         with dump.open("xb") as f:
-            self.run("exec", pg, "pg_dump", "-U", "postgres", "-d", "postgres",
+            self.run("exec", pg, "pg_dump", "-U", "postgres", "-d", LAB_DB,
                      "-F", "c", "--no-owner", "--no-privileges", output=f)
         require(0 < dump.stat().st_size <= LIMIT, "FIXTURE_DUMP_LIMIT")
         with home.open("xb") as f:
@@ -234,7 +256,7 @@ class Lab:
 
     def restore(self, pg, app, dump, home):
         self.stage = "baseline_restore"
-        self.run("exec", "-i", pg, "pg_restore", "-U", "postgres", "-d", "postgres", "--exit-on-error",
+        self.run("exec", "-i", pg, "pg_restore", "-U", "postgres", "-d", LAB_DB, "--exit-on-error",
                  "--no-owner", "--no-privileges", data=dump.read_bytes())
         validate_home_tar(home)
         self.run("cp", "-a", "-", app+":/brain", data=home.read_bytes())

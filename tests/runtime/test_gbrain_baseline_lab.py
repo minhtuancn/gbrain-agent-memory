@@ -51,6 +51,11 @@ class BaselineTests(unittest.TestCase):
                 with self.assertRaises(m.Blocked):
                     m.validate_home_tar(p)
 
+    def test_fixture_db_and_redacted_diagnostics(self):
+        self.assertEqual(m.LAB_DB_URL, "postgresql://postgres@db:5432/gbrain_fixture?sslmode=disable")
+        self.assertEqual(m.classify_failure(b"SSL required"), "TLS")
+        self.assertEqual(m.classify_failure(b"unrecognized synthetic text"), "OTHER")
+
     def test_home_tar_regular(self):
         with tempfile.TemporaryDirectory() as d:
             p=pathlib.Path(d)/"home.tar"

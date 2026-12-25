@@ -101,7 +101,7 @@ its official checksummed release, resolves a pgvector PostgreSQL 16 image by
 digest, and uses only fresh synthetic data. It does not run the blocked new
 stable candidate. Two distinct internal Docker networks and scoped named pairs
 contain only fixtures: no published ports, external mounts, provider keys or
-production credentials. The application uses no embeddings, imports a synthetic
+production credentials. The fixture PostgreSQL connection explicitly uses SSL disabled solely on its private internal network (upstream requires TLS by default for non-loopback hosts). Never apply this setting to production. The application uses no embeddings, imports a synthetic
 Markdown canary, mints a disposable read-only bearer, tests health, anonymous
 MCP denial, authenticated initialize/tools/list/get_page, then stops the fixture
 app before the DB dump and home tar. A fresh same-version pair restores the
