@@ -20,14 +20,16 @@ jobs:
           persist-credentials: false
       - name: Unit tests
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/runtime -v
-      - name: Validate upstream build on pull request
+      - name: Validate packaging against admitted baseline on pull request
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          gh api repos/garrytan/gbrain/releases/latest > "$RUNNER_TEMP/release.json"
+          # Do not execute the unreviewed latest upstream on PR validation.
+          gh api repos/garrytan/gbrain/releases/tags/v0.60.865.0 > "$RUNNER_TEMP/release.json"
           export VERSION=$(python3 runtime/prepare-release.py version "$RUNNER_TEMP/release.json")
+          test "$VERSION" = "0.60.865.0"
           export IMAGE=local/gbrain-runtime
           bash runtime/build.sh
   publish:
