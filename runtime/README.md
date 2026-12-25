@@ -68,3 +68,28 @@ migration + HTTP/MCP + data invariants, then prove rollback to the exact previou
 digest using the same backup and verify data invariants again. Never use a live
 production database or provider credentials in rehearsal. Until this is measured
 and an authorized actuator exists, native promotion remains disabled.
+
+## Hosted synthetic recovery executor
+
+The PR-only `gbrain-recovery-fixture.yml` workflow uses a fresh GitHub-hosted
+Ubuntu runner, resolves the official PostgreSQL 16 Alpine image by digest, and
+runs `runtime/recovery-fixture.py` using only synthetic rows and home files.
+It creates three uniquely named, labeled PostgreSQL containers on no network,
+with no published ports or host mounts. Source data is seeded by the controller
+only; no external writer or provider exists. It takes a custom-format pg_dump
+and a bounded home archive, checks SHA-256, restores to a separate clone,
+applies a synthetic schema migration, injects a transaction failure, restores
+into a third fresh container, and compares rows, schema, home bytes and backup
+hashes again. It removes only owned fixture containers and anonymous volumes;
+cleanup ambiguity blocks the result. All work is local to the hosted runner.
+
+A pass reports SYNTHETIC_LAB_PASS, explicitly not a production recovery receipt.
+The runner cannot read a production DB or GBrain home and does not exercise
+actual GBrain upstream migrations, HTTP/MCP, or real write fencing. No real
+database backup or recovery is proven. The fixture proves the mechanics before
+a separately admitted GBrain-specific adapter and isolated lab are available.
+Never pass real backup data to this workflow or weaken the upstream risk gate.
+Actual GBrain migration rehearsal requires an eligible exact candidate, fenced
+consistent snapshots, lab resource lease, isolated network and no provider
+credentials, target-specific data checks, actual HTTP/MCP probes and exact
+rollback digest, all distinct from any production promotion authorization.
