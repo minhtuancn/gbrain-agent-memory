@@ -24,3 +24,47 @@ promotion still requires isolated restore/migration/rollback, a fresh consistent
 backup, resource admission and target-specific deployment authorization. Keep
 the checker separate from the production workload; do not attach deploy tokens
 or the Docker socket. The checker may be run with a system-level timeout.
+
+## Separate Coolify native checker
+
+The checker has its own image build workflow, separate from production GBrain.
+The hosted runner resolves the official Python 3.12 Alpine base to its digest,
+runs the non-root read-only container smoke test with no network, and publishes
+only a source-SHA version on the default branch. The Docker Hub base is resolved
+at build time; the final image must be deployed by its verified registry digest,
+not a mutable tag. Approve base updates separately if a reproducible fixed base
+is required. The example Compose file is a standalone service without database
+network, volumes, ports, deploy credentials, or a Docker socket. It has a
+64 MiB memory limit, 0.10 CPU, 16 PID limit, and no capabilities.
+
+After the package is anonymously readable and the host resource owner approves
+a small pull/start, render `runtime/checker-compose.example.yml` with the verified
+image digest and create a separate Coolify service. Use a native scheduled task
+in container `checker`, e.g. daily at 03:10 in the Coolify scheduler time zone:
+`python3 /opt/gbrain-checker/candidate-check.py --health-url https://example.invalid/health`.
+Replace the example health endpoint with the operator-configured live endpoint.
+Set timeout 60 seconds, and validate task execution output. Exit 2 is deliberately
+a blocked candidate, not a reason to restart anything. Preserve the existing
+GBrain dry-run task until the independent task is verified. No auto-promotion.
+The checker cannot deploy, access DB credentials or invoke GBrain mutations.
+
+## Recovery receipt admission (offline, read-only)
+
+`runtime/recovery-admission.py` checks a local receipt against the exact candidate,
+current image digest/version, target ID, backup files, isolated rehearsal and
+current resource lease. It hashes `database.dump` and `brain.tar.gz` and refuses
+symlinks, mismatches, stale backup, expired lease, non-quiesced backup, mixed lab
+and target, or missing migration/HTTP/MCP/rollback/data-invariant results. Receipts
+and actual backup artifacts are private and must stay out of this repository.
+The receipt schema and synthetic fixture are defined in the tests. A pass means
+REVIEW_REQUIRED with deployment_allowed=false, not authority to promote.
+Receipt claims are unsigned; only an independently authenticated lab/backup
+adapter can attest actual execution and guarantee fencing. The script does not
+perform a dump, restore, migration, rollback, or deploy. Do not run it on actual
+large backup files without coordinating I/O. Real acceptance must use an admitted
+isolated lab with resource lease, quiesce the intended application only, take a
+consistent database/home snapshot, verify both hashes and restoreability, run
+migration + HTTP/MCP + data invariants, then prove rollback to the exact previous
+digest using the same backup and verify data invariants again. Never use a live
+production database or provider credentials in rehearsal. Until this is measured
+and an authorized actuator exists, native promotion remains disabled.

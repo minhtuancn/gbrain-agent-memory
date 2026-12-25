@@ -1,0 +1,67 @@
+name: Native GBrain checker image
+on:
+  pull_request:
+    paths:
+      - 'runtime/checker.Dockerfile'
+      - 'runtime/checker-build.sh'
+      - 'runtime/candidate-check.py'
+      - 'runtime/release-admission.py'
+      - 'runtime/recovery-admission.py'
+      - 'tests/runtime/**'
+      - '.github/workflows/gbrain-checker.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'runtime/checker.Dockerfile'
+      - 'runtime/checker-build.sh'
+      - 'runtime/candidate-check.py'
+      - 'runtime/release-admission.py'
+      - '.github/workflows/gbrain-checker.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-checker-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/runtime -v
+      - name: Build and exercise isolated checker (no registry push)
+        run: bash runtime/checker-build.sh local/gbrain-checker:test
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/runtime -v
+      - name: Build immutable source-tagged checker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-checker:sha-${GITHUB_SHA}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$IMAGE" >/dev/null 2>"$RUNNER_TEMP/checker-registry.err"; then
+            echo "Already published: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          elif ! grep -Eqi 'manifest unknown|no such manifest|not found|name unknown' "$RUNNER_TEMP/checker-registry.err"; then
+            echo "Registry state unknown; refusing to overwrite." >&2
+            exit 1
+          fi
+          bash runtime/checker-build.sh "$IMAGE"
+          docker push "$IMAGE"
+          docker manifest inspect "$IMAGE" >/dev/null
+          echo "Published $IMAGE (not deployed)" >> "$GITHUB_STEP_SUMMARY"

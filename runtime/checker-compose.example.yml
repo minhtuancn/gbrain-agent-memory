@@ -1,0 +1,16 @@
+# Render CHECKER_IMAGE as a verified GHCR image digest, not a mutable tag.
+# No GBrain database, credentials, Docker socket, host mounts or exposed ports.
+services:
+  checker:
+    image: ${CHECKER_IMAGE:?verified checker digest required}
+    restart: unless-stopped
+    read_only: true
+    user: "10001:10001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    cpus: 0.10
+    pids_limit: 16
+    command: ["sleep", "infinity"]
