@@ -1,0 +1,29 @@
+name: GBrain isolated recovery fixture
+on:
+  pull_request:
+    paths:
+      - 'runtime/recovery-fixture.py'
+      - 'tests/runtime/test_recovery_fixture.py'
+      - '.github/workflows/gbrain-recovery-fixture.yml'
+permissions:
+  contents: read
+concurrency:
+  group: recovery-fixture-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic-postgres-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/runtime -v
+      - name: Resolve official PostgreSQL fixture image
+        run: |
+          set -eu
+          docker pull --platform linux/amd64 docker.io/library/postgres:16-alpine
+          image=$(docker image inspect docker.io/library/postgres:16-alpine --format '{{index .RepoDigests 0}}')
+          printf 'FIXTURE_POSTGRES_IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
+      - name: Execute isolated synthetic dump restore migration and rollback
+        run: PYTHONDONTWRITEBYTECODE=1 python3 runtime/recovery-fixture.py
