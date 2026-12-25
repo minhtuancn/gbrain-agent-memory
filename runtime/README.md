@@ -113,3 +113,50 @@ The pinned version and commands are intentionally version-specific. Do not run
 on private data or a self-hosted production daemon. Real old-to-new migration
 and rollback require a separate eligible upstream candidate and authenticated
 lab lease; do not infer permission from baseline or synthetic schema tests.
+
+## Reviewed old-to-new GBrain rehearsal (hosted synthetic only)
+
+`gbrain-candidate-lab.yml` is a manual dispatch on the default branch, on a
+fresh GitHub-hosted runner, not a local/self-hosted or production actuator.
+Supply an independently reviewed newer stable version, its exact public GHCR
+manifest digest, a pinned pgvector image, and **exactly one** baseline source:
+the verified reference 0.60.865.0 registry digest, or the SHA-256 of its official
+checksummed release archive. In the latter mode the workflow builds the reference
+image, checks the reviewed archive hash before building, obtains the immutable
+local image ID and uses that ID for both source and rollback. A reference build
+is not necessarily byte-identical to an existing production image. Registry
+and local image digests are different identities and are reported separately.
+
+The executor re-evaluates official stable notes and verifies the anonymous
+registry manifest before Docker acquisition, before candidate creation and
+again immediately before migration. A changed version/digest, blocked upstream,
+missing reviewed input, image config/identity mismatch, or transport failure
+blocks the run. The public note screen alone is not a security review; dispatch
+requires the operator's separate upstream compatibility/security review of the
+exact candidate. Normal PR packaging validation remains on the previously
+accepted baseline rather than executing an unreviewed latest binary.
+
+The synthetic source is seeded and verified using CLI, HTTP and authenticated
+MCP, stopped and fenced, then backed up. A fresh internal candidate pair
+restores the original dump and home without invoking GBrain CLI before the
+explicit `apply-migrations` command. It checks expected version, HTTP, anonymous
+MCP denial, authenticated MCP read, and an exact CLI canary hash; the candidate
+is fenced prior to rollback. A third pair independent of both old and candidate
+databases uses the same original hashed backup and the exact old image ID.
+Its CLI/HTTP/MCP result and PostgreSQL schema hash must match the original.
+Candidate schema hash is recorded, not required to equal the old schema.
+Failure triggers one fresh rollback attempt when the original backup and fence
+remain verified; no in-place downgrade, migration retry, or rollback from an
+altered backup. A migration failure cannot become a pass merely because rollback
+succeeded. Owned cleanup ambiguity blocks the outcome.
+
+This adapter cannot accept an actual production backup, registry credential,
+production URL or target. Its fixture tests verify ordering/fail-closed logic,
+not proof that an untested upstream command works. Actual old-to-new execution
+requires an eligible candidate and manual reviewed dispatch. A production
+rollback additionally needs an independently verified retained production image
+(by its actual ID/digest), an authenticated infrastructure lease, real quiesced
+backup, target invariants and independent promotion review. Never export private
+production images/data to the public repository or hosted runner. All outputs
+remain synthetic_only=true, production_backup_tested=false and
+deployment_allowed=false.

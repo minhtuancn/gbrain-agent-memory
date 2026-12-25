@@ -126,8 +126,10 @@ class Lab:
                 bool(re.fullmatch(r"[a-f0-9]{64}", labels.get("io.gbrain.archive.sha256", ""))), "VERIFIED_BASELINE_BUILD_LABELS_MISSING")
         return self.brain
 
-    def pair(self, role):
-        require(role in ("source", "restore"), "INVALID_ROLE")
+    def pair(self, role, *, image_id=None, version=VERSION):
+        require(role in ("source", "restore", "candidate", "rollback"), "INVALID_ROLE")
+        image_id = self.brain if image_id is None else image_id
+        require(isinstance(image_id, str) and re.fullmatch(r"sha256:[a-f0-9]{64}", image_id), "IMAGE_ID_REQUIRED")
         net = f"gbrain-baseline-{self.run_id}-{role}"
         self.networks.append(net)
         self.run("network", "create", "--internal", "--label", LABEL+"="+self.run_id, net)
@@ -153,10 +155,18 @@ class Lab:
                  "--network", net, "--memory", "1536m", "--cpus", "1.5", "--pids-limit", "128",
                  "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                  "--env", "GBRAIN_TELEMETRY=off", "--env", "GBRAIN_SWEEP=0",
-                 self.brain, "sleep", "infinity")
+                 image_id, "sleep", "infinity")
+        app_meta = json.loads(self.run("inspect", brain).stdout)[0]
+        require(app_meta.get("Image") == image_id, "RUNNING_IMAGE_ID_MISMATCH")
+        host = app_meta.get("HostConfig", {})
+        config = app_meta.get("Config", {})
+        require(host.get("NetworkMode") == net and host.get("Privileged") is False
+                and not host.get("PortBindings") and not app_meta.get("Mounts")
+                and not host.get("Binds") and config.get("User") == "10001:10001",
+                "APP_ISOLATION_NOT_VERIFIED")
         actual = json.loads(self.run("network", "inspect", net).stdout)[0]
         require({x.get("Name") for x in actual.get("Containers", {}).values()} == {pg, brain}, "UNEXPECTED_NETWORK_MEMBER")
-        require(self.run("exec", brain, "gbrain", "--version").stdout.decode().strip() == "gbrain "+VERSION, "BASELINE_VERSION_MISMATCH")
+        require(self.run("exec", brain, "gbrain", "--version").stdout.decode().strip() == "gbrain "+version, "LAB_VERSION_MISMATCH")
         return pg, brain
 
     def g(self, app, *args, data=None):
@@ -199,7 +209,7 @@ class Lab:
         raw = self.run(*args, data=("\n".join(config)+"\n").encode(), timeout=20).stdout
         return http_response(raw)
 
-    def probe(self, app, token):
+    def probe(self, app, token, *, version=VERSION):
         self.stage = "http_mcp_probe"
         self.run("exec", "-d", app, "gbrain", "serve", "--http", "--port", "3131", "--bind", "127.0.0.1",
                  "--surface", "full", "--suppress-bootstrap-token")
@@ -207,7 +217,10 @@ class Lab:
             try:
                 status, _, body = self.http(app, "/health")
                 h = json.loads(body)
-                if status == 200 and h.get("status") == "ok" and h.get("version") == VERSION and h.get("engine") == "postgres":
+                if (status == 200 and isinstance(h, dict) and h.get("status") == "ok"
+                        and h.get("version") == version and h.get("engine") == "postgres"
+                        and isinstance(h.get("build", {}), dict)
+                        and h.get("build", {}).get("restart_pending", False) is False):
                     break
             except (Blocked, ValueError, subprocess.SubprocessError):
                 pass
@@ -239,11 +252,15 @@ class Lab:
         res = rpc_result(body, 3)
         require(res.get("isError") is not True and MARKER in json.dumps(res), "MCP_CANARY_MISSING")
 
-    def backup(self, pg, app, directory):
-        self.stage = "fenced_backup"
+    def fence(self, app):
+        require(app in self.containers, "UNOWNED_APP")
         self.run("stop", "-t", "15", app)
         require(self.run("inspect", "--format", "{{.State.Running}}", app).stdout.strip() == b"false",
                 "FIXTURE_WRITE_FENCE_NOT_VERIFIED")
+
+    def backup(self, pg, app, directory):
+        self.stage = "fenced_backup"
+        self.fence(app)
         dump, home = directory/"database.dump", directory/"brain.tar"
         with dump.open("xb") as f:
             self.run("exec", pg, "pg_dump", "-U", "postgres", "-d", LAB_DB,
@@ -254,13 +271,14 @@ class Lab:
         validate_home_tar(home)
         return dump, home
 
-    def restore(self, pg, app, dump, home):
+    def restore(self, pg, app, dump, home, *, verify_cli=True):
         self.stage = "baseline_restore"
         self.run("exec", "-i", pg, "pg_restore", "-U", "postgres", "-d", LAB_DB, "--exit-on-error",
                  "--no-owner", "--no-privileges", data=dump.read_bytes())
         validate_home_tar(home)
         self.run("cp", "-a", "-", app+":/brain", data=home.read_bytes())
-        require(MARKER in self.g(app, "get", SLUG).decode(), "RESTORED_CLI_CANARY_MISSING")
+        if verify_cli:
+            require(MARKER in self.g(app, "get", SLUG).decode(), "RESTORED_CLI_CANARY_MISSING")
 
     def cleanup(self):
         ok = True

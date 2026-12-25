@@ -1,0 +1,63 @@
+name: GBrain reviewed candidate migration and rollback
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_version:
+        description: Reviewed newer stable version (without v)
+        required: true
+        type: string
+      candidate_digest:
+        description: Verified candidate registry manifest sha256 digest
+        required: true
+        type: string
+      baseline_digest:
+        description: Registry digest for reference 0.60.865.0 (or use archive hash)
+        required: false
+        type: string
+      baseline_archive_sha256:
+        description: Reviewed official 0.60.865.0 archive SHA256 (or use registry digest)
+        required: false
+        type: string
+      pgvector_image:
+        description: Reviewed pgvector/pgvector image pinned by digest
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: gbrain-candidate-lab
+  cancel-in-progress: false
+jobs:
+  synthetic-migration:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      LAB_CANDIDATE_VERSION: ${{ inputs.candidate_version }}
+      LAB_CANDIDATE_DIGEST: ${{ inputs.candidate_digest }}
+      LAB_BASELINE_DIGEST: ${{ inputs.baseline_digest }}
+      LAB_BASELINE_ARCHIVE_SHA256: ${{ inputs.baseline_archive_sha256 }}
+      LAB_PGVECTOR_IMAGE: ${{ inputs.pgvector_image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify adapter contracts
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/runtime -v
+      - name: Live upstream and exact candidate preflight before image acquisition
+        run: PYTHONDONTWRITEBYTECODE=1 python3 runtime/gbrain-candidate-lab.py --preflight
+      - name: Build reviewed reference baseline if no registry version is available
+        if: inputs.baseline_archive_sha256 != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: '0.60.865.0'
+          IMAGE: local/gbrain-baseline
+        run: |
+          set -eu
+          export EXPECTED_ARCHIVE_SHA256="$LAB_BASELINE_ARCHIVE_SHA256"
+          bash runtime/build.sh
+          id=$(docker image inspect "$IMAGE:$VERSION" --format '{{.Id}}')
+          [[ "$id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'LAB_BASELINE_IMAGE_ID=%s\n' "$id" >> "$GITHUB_ENV"
+      - name: Run reviewed migration and fresh rollback (synthetic only)
+        run: PYTHONDONTWRITEBYTECODE=1 python3 runtime/gbrain-candidate-lab.py
