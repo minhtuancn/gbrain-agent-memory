@@ -93,3 +93,23 @@ Actual GBrain migration rehearsal requires an eligible exact candidate, fenced
 consistent snapshots, lab resource lease, isolated network and no provider
 credentials, target-specific data checks, actual HTTP/MCP probes and exact
 rollback digest, all distinct from any production promotion authorization.
+
+## Actual GBrain current-version baseline restore (hosted synthetic data)
+
+The PR-only baseline workflow builds exact reference version 0.60.865.0 from
+its official checksummed release, resolves a pgvector PostgreSQL 16 image by
+digest, and uses only fresh synthetic data. It does not run the blocked new
+stable candidate. Two distinct internal Docker networks and scoped named pairs
+contain only fixtures: no published ports, external mounts, provider keys or
+production credentials. The application uses no embeddings, imports a synthetic
+Markdown canary, mints a disposable read-only bearer, tests health, anonymous
+MCP denial, authenticated initialize/tools/list/get_page, then stops the fixture
+app before the DB dump and home tar. A fresh same-version pair restores the
+exact snapshot and must read the same canary through CLI and HTTP/MCP.
+Temporary artifacts are hashed, cleanup is scoped to the exact owned labels.
+The output is baseline evidence only: candidate_migration_tested=false,
+production_backup_tested=false and deployment_allowed=false.
+The pinned version and commands are intentionally version-specific. Do not run
+on private data or a self-hosted production daemon. Real old-to-new migration
+and rollback require a separate eligible upstream candidate and authenticated
+lab lease; do not infer permission from baseline or synthetic schema tests.

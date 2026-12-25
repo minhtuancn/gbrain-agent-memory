@@ -1,0 +1,39 @@
+name: GBrain baseline HTTP and MCP restore
+on:
+  pull_request:
+    paths:
+      - 'runtime/gbrain-baseline-lab.py'
+      - 'tests/runtime/test_gbrain_baseline_lab.py'
+      - '.github/workflows/gbrain-baseline-lab.yml'
+permissions:
+  contents: read
+concurrency:
+  group: gbrain-baseline-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  baseline-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/runtime -v
+      - name: Verify official current baseline and build disposable image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api repos/garrytan/gbrain/releases/tags/v0.60.865.0 > "$RUNNER_TEMP/baseline-release.json"
+          export VERSION=$(python3 runtime/prepare-release.py version "$RUNNER_TEMP/baseline-release.json")
+          test "$VERSION" = "0.60.865.0"
+          export IMAGE=local/gbrain-baseline
+          bash runtime/build.sh
+      - name: Resolve pgvector lab image
+        run: |
+          set -eu
+          docker pull --platform linux/amd64 docker.io/pgvector/pgvector:pg16
+          image=$(docker image inspect docker.io/pgvector/pgvector:pg16 --format '{{index .RepoDigests 0}}')
+          printf 'BASELINE_PGVECTOR_IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
+      - name: Exercise baseline HTTP MCP and fenced recovery
+        run: PYTHONDONTWRITEBYTECODE=1 python3 runtime/gbrain-baseline-lab.py
